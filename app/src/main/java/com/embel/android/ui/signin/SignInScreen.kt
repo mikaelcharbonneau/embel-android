@@ -5,11 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -125,87 +126,96 @@ fun SignInScreen(app: AppModel) {
         }
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Palette.bgCanvas)
             .safeDrawingPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.TopCenter,
+            .imePadding(),
     ) {
-        Column(
-            Modifier.widthIn(max = Size.fieldMax).fillMaxWidth().padding(Space.s6),
-            verticalArrangement = Arrangement.spacedBy(Space.s6),
+        // On a phone the form starts at the top; on a tablet or an open foldable it sits in the
+        // middle of the screen rather than leaving the lower half empty.
+        val large = maxWidth >= 600.dp && maxHeight >= 600.dp
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight),
+            contentAlignment = if (large) Alignment.Center else Alignment.TopCenter,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s4)) {
-                Image(painterResource(R.drawable.embel_mark), contentDescription = null, modifier = Modifier.size(32.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(Space.s1)) {
-                    Text("Sign in to Embel", style = Type.titleLarge, color = Palette.text, modifier = Modifier.semantics { heading() })
-                    Text(
-                        if (app.googleEnabled) "Continue with Google, or use your email and password."
-                        else "Use the email and password of your Embel account.",
-                        style = Type.small,
-                        color = Palette.textMuted,
-                    )
-                }
-            }
-
-            if (app.googleEnabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.s5)) {
-                    GoogleButton(enabled = !busy, onClick = ::continueWithGoogle)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
-                        HorizontalDivider(Modifier.weight(1f), color = Palette.border)
-                        Text("or", style = Type.small, color = Palette.textMuted)
-                        HorizontalDivider(Modifier.weight(1f), color = Palette.border)
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s5)) {
-                EmbelField(
-                    label = "Email",
-                    value = email,
-                    onValueChange = { email = it },
-                    placeholder = "you@example.com",
-                    error = emailError,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
-                )
-                EmbelField(
-                    label = "Password",
-                    value = password,
-                    onValueChange = { password = it },
-                    error = passwordError,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onGo = { submit() }),
-                    visualTransformation = if (passwordShown) VisualTransformation.None else PasswordVisualTransformation(),
-                    focusRequester = passwordFocus,
-                    trailing = {
-                        IconAction(
-                            icon = if (passwordShown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            description = if (passwordShown) "Hide password" else "Show password",
-                            tint = Palette.textMuted,
-                            onClick = { passwordShown = !passwordShown },
-                        )
-                    },
-                )
-                (formError ?: app.signInNotice)?.let { EmbelErrorMessage(it) }
-                EmbelButton("Sign in", onClick = ::submit, busy = busy)
-            }
-
-            Embel.configuration?.webUrl?.let { web ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.s4)) {
-                    listOf("Terms" to "terms", "Privacy" to "privacy", "Help" to "help").forEach { (title, path) ->
+            Column(
+                Modifier.widthIn(max = Size.fieldMax).fillMaxWidth().padding(Space.s6),
+                verticalArrangement = Arrangement.spacedBy(Space.s6),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s4)) {
+                    Image(painterResource(R.drawable.embel_mark), contentDescription = null, modifier = Modifier.size(32.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s1)) {
+                        Text("Sign in to Embel", style = Type.titleLarge, color = Palette.text, modifier = Modifier.semantics { heading() })
                         Text(
-                            title,
+                            if (app.googleEnabled) "Continue with Google, or use your email and password."
+                            else "Use the email and password of your Embel account.",
                             style = Type.small,
                             color = Palette.textMuted,
-                            modifier = Modifier
-                                .height(Size.control)
-                                .padding(vertical = Space.s3)
-                                .clickable { links.openUri("$web/$path") },
                         )
+                    }
+                }
+
+                if (app.googleEnabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s5)) {
+                        GoogleButton(enabled = !busy, onClick = ::continueWithGoogle)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                            HorizontalDivider(Modifier.weight(1f), color = Palette.border)
+                            Text("or", style = Type.small, color = Palette.textMuted)
+                            HorizontalDivider(Modifier.weight(1f), color = Palette.border)
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s5)) {
+                    EmbelField(
+                        label = "Email",
+                        value = email,
+                        onValueChange = { email = it },
+                        placeholder = "you@example.com",
+                        error = emailError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                        keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
+                    )
+                    EmbelField(
+                        label = "Password",
+                        value = password,
+                        onValueChange = { password = it },
+                        error = passwordError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                        keyboardActions = KeyboardActions(onGo = { submit() }),
+                        visualTransformation = if (passwordShown) VisualTransformation.None else PasswordVisualTransformation(),
+                        focusRequester = passwordFocus,
+                        trailing = {
+                            IconAction(
+                                icon = if (passwordShown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                description = if (passwordShown) "Hide password" else "Show password",
+                                tint = Palette.textMuted,
+                                onClick = { passwordShown = !passwordShown },
+                            )
+                        },
+                    )
+                    (formError ?: app.signInNotice)?.let { EmbelErrorMessage(it) }
+                    EmbelButton("Sign in", onClick = ::submit, busy = busy)
+                }
+
+                Embel.configuration?.webUrl?.let { web ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s4)) {
+                        listOf("Terms" to "terms", "Privacy" to "privacy", "Help" to "help").forEach { (title, path) ->
+                            Text(
+                                title,
+                                style = Type.small,
+                                color = Palette.textMuted,
+                                modifier = Modifier
+                                    .clickable { links.openUri("$web/$path") }
+                                    .heightIn(min = Size.control)
+                                    .padding(vertical = Space.s3),
+                            )
+                        }
                     }
                 }
             }
