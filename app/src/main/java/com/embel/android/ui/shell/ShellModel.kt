@@ -11,11 +11,15 @@ import com.embel.android.data.AttachedPicture
 import com.embel.android.data.Brand
 import com.embel.android.data.BrandCursor
 import com.embel.android.data.CreditSummary
+import com.embel.android.data.CustomStyleSummary
 import com.embel.android.data.EmbelBackend
 import com.embel.android.data.Workspace
 import com.embel.android.ui.Embel
 import com.embel.android.ui.conversation.BrandConversationModel
 import com.embel.android.ui.library.LibraryModel
+import com.embel.android.ui.settings.SettingsCategory
+import com.embel.android.ui.styles.StyleStudioModel
+import com.embel.android.ui.styles.StylesModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -24,11 +28,30 @@ import kotlinx.coroutines.launch
  * refreshed together, the section on screen, and the brand that is open.
  */
 class ShellModel : ViewModel() {
-    enum class Tab(val title: String) { Home("Home"), Projects("Projects"), Library("Library") }
+    enum class Tab(val title: String) {
+        Home("Home"), Projects("Projects"), Library("Library"), Styles("Styles"), Settings("Settings");
+
+        companion object {
+            /** The sections in the phone's tab bar; Settings opens from the Menu there. */
+            val phoneTabs = listOf(Home, Projects, Library, Styles)
+            /** The sections in the sidebar's list; Settings sits at its foot. */
+            val sidebarSections = listOf(Home, Projects, Library, Styles)
+        }
+    }
 
     var tab by mutableStateOf(Tab.Home)
     /** The Menu page, on a phone. */
     var menuOpen by mutableStateOf(false)
+    /** Settings is asked for: on a phone it opens as its own page, on a wider screen as the sidebar's section. */
+    var settingsOpen by mutableStateOf(false)
+    /** The Settings category to show: Account, Workspace or Usage. */
+    var settingsCategory by mutableStateOf(SettingsCategory.Account)
+
+    /** The Styles page's styles, kept while the person moves between sections. */
+    val styles = StylesModel()
+    /** Create a custom style, open over everything, if it is. */
+    var studio: StyleStudioModel? by mutableStateOf(null)
+        private set
 
     /** The brand open on screen, if any: started from Home or opened from a list. */
     var conversation: BrandConversationModel? by mutableStateOf(null)
@@ -58,9 +81,42 @@ class ShellModel : ViewModel() {
         }
     }
 
+    /** After a workspace switch: everything shown belongs to the new workspace. */
+    fun reloadWorkspace() {
+        reload()
+        viewModelScope.launch { library.reload(backend?.webApi) }
+        viewModelScope.launch { styles.reload() }
+    }
+
+    /** Opens Settings at a category, from anywhere. */
+    fun openSettings(category: SettingsCategory = SettingsCategory.Account) {
+        settingsCategory = category
+        settingsOpen = true
+    }
+
+    /** Opens Create a custom style for a new style. */
+    fun createStyle() {
+        styles.saved = false
+        studio = StyleStudioModel.creating(backend?.webApi, viewModelScope)
+    }
+
+    /** Opens a style in Create a custom style, to edit it. */
+    fun openStyle(style: CustomStyleSummary) {
+        styles.saved = false
+        studio = StyleStudioModel.opening(style, backend?.webApi, viewModelScope)
+    }
+
+    /** Closes Create a custom style; the Styles page reads its styles again. */
+    fun closeStudio(saved: Boolean) {
+        studio = null
+        styles.saved = saved
+        viewModelScope.launch { styles.reload() }
+    }
+
     /** Opens a brand from anywhere. */
     fun open(brand: Brand) {
         menuOpen = false
+        settingsOpen = false
         tab = Tab.Projects
         if (conversation?.projectIdOrNull == brand.id) return
         conversation?.stop()
@@ -83,6 +139,7 @@ class ShellModel : ViewModel() {
     /** Goes to Home, where a brand starts. */
     fun newBrand() {
         menuOpen = false
+        settingsOpen = false
         if (conversation != null) closeBrand()
         tab = Tab.Home
         newBrandRequests += 1

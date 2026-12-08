@@ -5,7 +5,7 @@ the backend live in [mikaelcharbonneau/embel](https://github.com/mikaelcharbonne
 and iPad app lives in [mikaelcharbonneau/embel-ios](https://github.com/mikaelcharbonneau/embel-ios).
 This app does what the iPhone app does, the same way, and nothing in the backend was changed for it.
 
-## What it does (first version, matching the iPhone app of December 8, 2026)
+## What it does (matching the iPhone app of December 8, 2026)
 
 - **Sign in** with Google (when it is switched on in Supabase), or with the email and password of an
   existing Embel account. The session is kept and refreshed by Supabase's Kotlin library.
@@ -20,22 +20,31 @@ This app does what the iPhone app does, the same way, and nothing in the backend
 - **Library**: every file Embel made for your brands, in the web app's two views, grouped by brand
   and by the journey's sections, with filters and search. Open a file to see it at full size and
   save or share it. Every file is checked against its recorded hash before it is shown or shared.
-- **Menu** (phones) or **sidebar** (tablets and open foldables): workspace, credits left this month,
-  recent projects, Sign out and Delete account.
+- **Styles**: the workspace's custom styles as a gallery (open, rename, duplicate, delete), and
+  **Create a custom style**: a free-form moodboard of pictures from Unsplash stock, the Library or the
+  device, a note on each picture or the whole board, then Build style (the same example rules as the
+  web app for now), editable MUST / SHOULD / NEVER rules, a palette, the style prompt and Preview.
+  It saves to the workspace as you work, so a style made here shows on the website and on iPhone.
+- **Settings**: Account (name, time zone, date format, sign out, download my data, delete account),
+  Workspace (switch or create workspaces, rename, plan and credits, members, invitations by email or
+  link, transfer ownership, delete) and Usage. Invitations may be refused from the app while the
+  server's bot check only knows browsers; the app then says to use the website.
+- **Menu** (phones) or **sidebar** (tablets and open foldables): workspace (opens Settings to switch
+  it), credits left this month, recent projects, Settings, Sign out and Delete account.
 
 Layouts follow Android's window sizes:
 
 | Window | Example | Layout |
 |---|---|---|
-| Compact, under 600 dp wide | A phone; a foldable when folded | Bottom tabs (Home, Projects, Library) and a Menu page, as on the regular iPhone |
+| Compact, under 600 dp wide | A phone; a foldable when folded | Bottom tabs (Home, Projects, Library, Styles) and a Menu page with Settings, as on the regular iPhone |
 | Medium, 600 to 840 dp | A tablet in portrait; an open foldable held upright | An icon rail; the full sidebar opens over the page; "The brand so far" opens from a bar button |
 | Expanded, 840 dp and wider | A tablet in landscape; an open foldable held sideways | The website's sidebar, which narrows to icons while a brand is open, with "The brand so far" beside the conversation, as on iPad |
 
 Opening or closing a foldable switches layout and keeps the brand that is open.
 
-Not here yet (also missing on iPhone; see the web app for these): Settings and workspaces, Styles,
-the Name step and everything after it, creating an account, password reset, renaming or deleting
-projects.
+Not here yet (also missing on iPhone; see the web app for these): the Name step and everything
+after it, creating an account, password reset, renaming or deleting projects, and buying a plan
+(planned with Google Play Billing, at the web's prices).
 
 ## How it reaches Embel
 

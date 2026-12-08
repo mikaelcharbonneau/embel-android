@@ -80,7 +80,7 @@ fun ProjectsScreen(shell: ShellModel, menuButton: @Composable () -> Unit, showsN
             model.brands.isEmpty() -> EmbelEmptyState(
                 Icons.Outlined.AutoAwesome,
                 "No projects yet",
-                "Describe your idea and Embel starts by researching your competitors.",
+                "Each brand you start is saved here. Describe your idea on Home to begin.",
             ) { EmbelButton("New brand", onClick = shell::newBrand, fill = false) }
             else -> {
                 SearchField(search, { search = it }, "Search projects", Modifier.padding(horizontal = Space.s4, vertical = Space.s2))

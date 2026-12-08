@@ -34,6 +34,7 @@ import com.embel.android.ui.components.EmbelButton
 import com.embel.android.ui.components.EmbelComposer
 import com.embel.android.ui.library.LibraryPicker
 import com.embel.android.ui.shell.ShellModel
+import com.embel.android.ui.styles.WhiteGrid
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Space
 import com.embel.android.ui.theme.Type
@@ -68,44 +69,48 @@ fun HomeScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
         attached.clear()
     }
 
-    Column(Modifier.fillMaxSize().background(Palette.bgCanvas).imePadding()) {
-        Box(Modifier.padding(horizontal = Space.s1)) { menuButton() }
-        Box(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                Modifier.widthIn(max = 640.dp).padding(Space.s6),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space.s5),
+    // Home alone has the tight white grid, as on the web app; it stays still while Home scrolls.
+    Box(Modifier.fillMaxSize()) {
+        WhiteGrid(Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize().imePadding()) {
+            Box(Modifier.padding(horizontal = Space.s1)) { menuButton() }
+            Box(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    "Your next brand starts here.",
-                    style = Type.display,
-                    color = Palette.text,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                // One even column: the examples read as a set, not three sizes of button.
-                Column(Modifier.widthIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(Space.s2)) {
-                    examples.forEach { (title, description) ->
-                        EmbelButton(title, onClick = { prompt = description }, variant = ButtonVariant.Secondary)
+                Column(
+                    Modifier.widthIn(max = 640.dp).padding(Space.s6),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.s5),
+                ) {
+                    Text(
+                        "Your next brand starts here.",
+                        style = Type.display,
+                        color = Palette.text,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    // One even column: the examples read as a set, not three sizes of button.
+                    Column(Modifier.widthIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(Space.s2)) {
+                        examples.forEach { (title, description) ->
+                            EmbelButton(title, onClick = { prompt = description }, variant = ButtonVariant.Secondary)
+                        }
                     }
                 }
             }
-        }
-        Box(Modifier.fillMaxWidth().padding(horizontal = Space.s4).padding(bottom = Space.s3), contentAlignment = Alignment.Center) {
-            EmbelComposer(
-                text = prompt,
-                onTextChange = { prompt = it },
-                placeholder = "An idea you can’t stop thinking about…",
-                label = "Describe your idea",
-                onSend = ::send,
-                onAttach = { choosing = true },
-                attachEnabled = AttachmentLimits.room(attached) > 0,
-                modifier = Modifier.widthIn(max = 640.dp),
-            ) {
-                AttachmentChips(attached) { picture -> attached.removeAll { it.id == picture.id } }
+            Box(Modifier.fillMaxWidth().padding(horizontal = Space.s4).padding(bottom = Space.s3), contentAlignment = Alignment.Center) {
+                EmbelComposer(
+                    text = prompt,
+                    onTextChange = { prompt = it },
+                    placeholder = "An idea you can’t stop thinking about…",
+                    label = "Describe your idea",
+                    onSend = ::send,
+                    onAttach = { choosing = true },
+                    attachEnabled = AttachmentLimits.room(attached) > 0,
+                    modifier = Modifier.widthIn(max = 640.dp),
+                ) {
+                    AttachmentChips(attached) { picture -> attached.removeAll { it.id == picture.id } }
+                }
             }
         }
     }

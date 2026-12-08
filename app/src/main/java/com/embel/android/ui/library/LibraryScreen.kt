@@ -206,7 +206,7 @@ private fun Content(
         model.items.isEmpty() -> EmbelEmptyState(
             Icons.Outlined.PhotoLibrary,
             "Your library is empty",
-            "Files Embel makes for your brands will appear here.",
+            "Logos, images and files from your brands are kept here. Start a brand to fill it.",
         ) { EmbelButton("New brand", onClick = shell::newBrand, fill = false) }
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(150.dp),

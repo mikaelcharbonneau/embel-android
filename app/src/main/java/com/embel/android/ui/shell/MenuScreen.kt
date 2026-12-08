@@ -27,6 +27,7 @@ import com.embel.android.ui.components.EmbelGroupDivider
 import com.embel.android.ui.components.EmbelGroupRow
 import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.components.RowRole
+import com.embel.android.ui.settings.SettingsCategory
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Space
 import com.embel.android.ui.theme.Type
@@ -51,10 +52,19 @@ fun MenuScreen(app: AppModel, account: Account, shell: ShellModel, onDeleteAccou
             Text("Embel", style = Type.display, color = Palette.text, modifier = Modifier.padding(horizontal = Space.s4).semantics { heading() })
             shell.brands.workspace?.let { workspace ->
                 EmbelGroup("Workspace") {
-                    EmbelGroupRow(workspace.name)
+                    EmbelGroupRow(
+                        workspace.name,
+                        subtitle = "Switch or manage workspaces",
+                        showsChevron = true,
+                        onClick = { shell.openSettings(SettingsCategory.Workspace) },
+                    )
                     shell.credits?.let { credits ->
                         EmbelGroupDivider()
-                        EmbelGroupRow(credits.creditsLine, value = "${credits.planName} plan")
+                        EmbelGroupRow(
+                            credits.creditsLine,
+                            value = "${credits.planName} plan",
+                            onClick = { shell.openSettings(SettingsCategory.Workspace) },
+                        )
                     }
                 }
             }
@@ -69,6 +79,8 @@ fun MenuScreen(app: AppModel, account: Account, shell: ShellModel, onDeleteAccou
             }
             EmbelGroup("Account") {
                 EmbelGroupRow(account.email)
+                EmbelGroupDivider()
+                EmbelGroupRow("Settings", showsChevron = true, onClick = { shell.openSettings(SettingsCategory.Account) })
                 EmbelGroupDivider()
                 EmbelGroupRow("Sign out", role = RowRole.Destructive, onClick = app::signOut)
                 EmbelGroupDivider()

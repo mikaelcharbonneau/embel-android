@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -18,6 +19,8 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalNavigationDrawer
@@ -46,6 +49,10 @@ import com.embel.android.ui.conversation.ConversationScreen
 import com.embel.android.ui.home.HomeScreen
 import com.embel.android.ui.library.LibraryScreen
 import com.embel.android.ui.projects.ProjectsScreen
+import com.embel.android.ui.settings.SettingsBack
+import com.embel.android.ui.settings.SettingsScreen
+import com.embel.android.ui.styles.StyleStudioScreen
+import com.embel.android.ui.styles.StylesScreen
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Type
 import kotlinx.coroutines.launch
@@ -72,6 +79,8 @@ fun ShellModel.Tab.icon(): ImageVector = when (this) {
     ShellModel.Tab.Home -> Icons.Outlined.Home
     ShellModel.Tab.Projects -> Icons.Outlined.Folder
     ShellModel.Tab.Library -> Icons.AutoMirrored.Outlined.LibraryBooks
+    ShellModel.Tab.Styles -> Icons.Outlined.Palette
+    ShellModel.Tab.Settings -> Icons.Outlined.Settings
 }
 
 /**
@@ -89,6 +98,11 @@ fun AppShell(app: AppModel, account: Account, shell: ShellModel = viewModel()) {
             ShellLayout.Compact -> PhoneShell(app, account, shell, onDeleteAccount = { deletingAccount = true })
             ShellLayout.Medium, ShellLayout.Expanded -> WideShell(app, account, shell, layout, onDeleteAccount = { deletingAccount = true })
         }
+        // Create a custom style covers the whole window, whatever the layout; it is kept in the
+        // shell, so turning or unfolding the device keeps the board.
+        shell.studio?.let { studio ->
+            StyleStudioScreen(studio, onDone = shell::closeStudio)
+        }
         if (deletingAccount) {
             DeleteAccountScreen(app, account, onClose = { deletingAccount = false })
         }
@@ -103,7 +117,18 @@ private val contentInsets: Modifier
 private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDeleteAccount: () -> Unit) {
     val conversation = shell.conversation
     val names = shell.brands.brands.associate { it.id.lowercase() to it.name }
+    // A window that narrows while Settings is the section on screen shows it as the phone's page.
+    LaunchedEffect(shell.tab) {
+        if (shell.tab == ShellModel.Tab.Settings) {
+            shell.tab = ShellModel.Tab.Home
+            shell.openSettings(shell.settingsCategory)
+        }
+    }
     when {
+        shell.settingsOpen -> {
+            BackHandler { shell.settingsOpen = false }
+            SettingsScreen(app, account, shell, onDeleteAccount, leading = { SettingsBack { shell.settingsOpen = false } }, modifier = contentInsets.navigationBarsPadding())
+        }
         shell.menuOpen -> {
             BackHandler { shell.menuOpen = false }
             MenuScreen(app, account, shell, onDeleteAccount, Modifier.then(contentInsets))
@@ -115,11 +140,11 @@ private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDel
         else -> Column(Modifier.fillMaxSize()) {
             val menuButton: @Composable () -> Unit = { IconAction(Icons.Outlined.Menu, "Menu", onClick = { shell.menuOpen = true }) }
             Box(Modifier.weight(1f).then(contentInsets)) {
-                Section(shell, menuButton, showsNewBrand = true)
+                Section(app, account, shell, onDeleteAccount, menuButton, showsNewBrand = true)
             }
             HorizontalDivider(color = Palette.border)
             NavigationBar(containerColor = Palette.bgCanvas, tonalElevation = 0.dp) {
-                ShellModel.Tab.entries.forEach { tab ->
+                ShellModel.Tab.phoneTabs.forEach { tab ->
                     NavigationBarItem(
                         selected = shell.tab == tab,
                         onClick = { shell.tab = tab },
@@ -152,6 +177,15 @@ private fun WideShell(app: AppModel, account: Account, shell: ShellModel, layout
 
     // The Menu page belongs to phones; a window that grows while it is open shows the sidebar instead.
     LaunchedEffect(Unit) { shell.menuOpen = false }
+    // Settings is a section of the sidebar here.
+    LaunchedEffect(shell.settingsOpen) {
+        if (shell.settingsOpen) {
+            shell.settingsOpen = false
+            if (shell.conversation != null) shell.closeBrand()
+            shell.tab = ShellModel.Tab.Settings
+            drawer.close()
+        }
+    }
     if (conversation != null) BackHandler { shell.closeBrand() }
 
     ModalNavigationDrawer(
@@ -181,7 +215,7 @@ private fun WideShell(app: AppModel, account: Account, shell: ShellModel, layout
                         onBack = shell::closeBrand,
                     )
                 } else {
-                    Section(shell, menuButton = {}, showsNewBrand = false)
+                    Section(app, account, shell, onDeleteAccount, menuButton = {}, showsNewBrand = false)
                 }
             }
         }
@@ -190,10 +224,19 @@ private fun WideShell(app: AppModel, account: Account, shell: ShellModel, layout
 
 /** The section on screen. */
 @Composable
-private fun Section(shell: ShellModel, menuButton: @Composable () -> Unit, showsNewBrand: Boolean) {
+private fun Section(
+    app: AppModel,
+    account: Account,
+    shell: ShellModel,
+    onDeleteAccount: () -> Unit,
+    menuButton: @Composable () -> Unit,
+    showsNewBrand: Boolean,
+) {
     when (shell.tab) {
         ShellModel.Tab.Home -> HomeScreen(shell, menuButton)
         ShellModel.Tab.Projects -> ProjectsScreen(shell, menuButton, showsNewBrand)
         ShellModel.Tab.Library -> LibraryScreen(shell, menuButton)
+        ShellModel.Tab.Styles -> StylesScreen(shell, menuButton)
+        ShellModel.Tab.Settings -> SettingsScreen(app, account, shell, onDeleteAccount, leading = menuButton)
     }
 }

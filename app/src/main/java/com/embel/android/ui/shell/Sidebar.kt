@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import com.embel.android.R
 import com.embel.android.ui.Account
 import com.embel.android.ui.AppModel
 import com.embel.android.ui.components.IconAction
+import com.embel.android.ui.settings.SettingsCategory
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
@@ -57,7 +59,7 @@ private val railWidth = 68.dp
 
 /**
  * The sidebar of a tablet or an open foldable, as on the website and iPad: the Embel mark, the
- * workspace, New brand, the three sections and recent brands, with the credits left and the
+ * workspace, New brand, the four sections and recent brands, Settings, with the credits left and the
  * account at the bottom. Collapsed, it is a rail of icons.
  */
 @Composable
@@ -94,15 +96,30 @@ fun Sidebar(
                 }
             }
             if (!collapsed) {
+                // The current workspace; choosing it opens Settings, Workspace, to switch or manage it.
                 shell.brands.workspace?.let { workspace ->
-                    Text(
-                        workspace.name,
-                        style = Type.label,
-                        color = Palette.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = Space.s3),
-                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Size.control)
+                            .clickable(role = Role.Button, onClickLabel = "Switch or manage workspaces") {
+                                shell.openSettings(SettingsCategory.Workspace)
+                                onWent()
+                            }
+                            .semantics { contentDescription = "Workspace: ${workspace.name}" }
+                            .padding(horizontal = Space.s3),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            workspace.name,
+                            style = Type.label,
+                            color = Palette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(Icons.Outlined.UnfoldMore, contentDescription = null, tint = Palette.textMuted, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
             SidebarRow("New brand", Icons.Outlined.Add, collapsed, selected = false, primary = true) {
@@ -114,7 +131,7 @@ fun Sidebar(
                 verticalArrangement = Arrangement.spacedBy(Space.s1),
                 horizontalAlignment = if (collapsed) Alignment.CenterHorizontally else Alignment.Start,
             ) {
-                ShellModel.Tab.entries.forEach { tab ->
+                ShellModel.Tab.sidebarSections.forEach { tab ->
                     SidebarRow(tab.title, tab.icon(), collapsed, selected = shell.conversation == null && shell.tab == tab) {
                         if (shell.conversation != null) shell.closeBrand()
                         shell.tab = tab
@@ -146,17 +163,32 @@ fun Sidebar(
                     }
                 }
             }
+            val settingsTab = ShellModel.Tab.Settings
+            SidebarRow(settingsTab.title, settingsTab.icon(), collapsed, selected = shell.conversation == null && shell.tab == settingsTab) {
+                if (shell.conversation != null) shell.closeBrand()
+                shell.tab = settingsTab
+                onWent()
+            }
             if (!collapsed) {
                 shell.credits?.let { credits ->
                     Text(
                         "${if (credits.balance == 1) "1 credit left" else "${credits.balance} credits left"} · ${credits.planName} plan",
                         style = Type.small,
                         color = Palette.textMuted,
-                        modifier = Modifier.padding(horizontal = Space.s3),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClickLabel = "Open the workspace’s plan and credits") {
+                                shell.openSettings(SettingsCategory.Workspace)
+                                onWent()
+                            }
+                            .padding(horizontal = Space.s3, vertical = Space.s1),
                     )
                 }
             }
-            AccountMenu(app, account, collapsed, onDeleteAccount)
+            AccountMenu(app, account, collapsed, onDeleteAccount, onSettings = {
+                shell.openSettings(SettingsCategory.Account)
+                onWent()
+            })
         }
         VerticalDivider(color = Palette.border)
     }
@@ -197,7 +229,7 @@ private fun SidebarRow(
 
 /** The account at the bottom: the email, Sign out and Delete account. */
 @Composable
-private fun AccountMenu(app: AppModel, account: Account, collapsed: Boolean, onDeleteAccount: () -> Unit) {
+private fun AccountMenu(app: AppModel, account: Account, collapsed: Boolean, onDeleteAccount: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -216,6 +248,7 @@ private fun AccountMenu(app: AppModel, account: Account, collapsed: Boolean, onD
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Palette.bgPaper) {
             Text(account.email, style = Type.small, color = Palette.textMuted, modifier = Modifier.padding(horizontal = Space.s4, vertical = Space.s2))
+            DropdownMenuItem(text = { Text("Settings", color = Palette.text) }, onClick = { open = false; onSettings() })
             DropdownMenuItem(text = { Text("Sign out", color = Palette.textDanger) }, onClick = { open = false; app.signOut() })
             DropdownMenuItem(text = { Text("Delete account", color = Palette.textDanger) }, onClick = { open = false; onDeleteAccount() })
         }
