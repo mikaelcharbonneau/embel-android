@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- The bg-canvas token, so the window behind the first frame matches the app. -->
+    <color name="canvas">#F7F7F5</color>
+</resources>
