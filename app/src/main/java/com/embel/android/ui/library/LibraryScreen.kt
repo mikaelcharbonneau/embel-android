@@ -120,6 +120,7 @@ fun LibraryScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.bgCanvas)) {
         val wide = maxWidth >= 720.dp && model.status == LibraryModel.Status.Loaded && model.items.isNotEmpty()
+        val detailWidth = minOf(maxWidth * 0.45f, 520.dp)
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.s1), verticalAlignment = Alignment.CenterVertically) {
@@ -137,7 +138,7 @@ fun LibraryScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
             }
             if (wide) {
                 VerticalDivider(color = Palette.border)
-                Box(Modifier.width(minOf(maxWidth * 0.45f, 520.dp)).fillMaxHeight()) {
+                Box(Modifier.width(detailWidth).fillMaxHeight()) {
                     val entry = selected
                     if (entry != null) {
                         AssetDetail(entry, onClose = null)

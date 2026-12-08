@@ -18,7 +18,10 @@ fun embelValue(name: String, default: String = ""): String =
 
 android {
     namespace = "com.embel.android"
-    compileSdk = 37
+    // Compose 1.13 (BOM 2026.11.01) needs the 37.1 minor SDK release or newer.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.embel.android"

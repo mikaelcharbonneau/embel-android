@@ -96,7 +96,8 @@ fun AppShell(app: AppModel, account: Account, shell: ShellModel = viewModel()) {
 }
 
 /** What every section draws inside: clear of the status bar and any cutout at the sides. */
-private val contentInsets = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+private val contentInsets: Modifier
+    @Composable get() = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
 
 @Composable
 private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDeleteAccount: () -> Unit) {
