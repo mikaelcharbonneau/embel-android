@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -276,7 +277,7 @@ private fun Notice(text: String, danger: Boolean = false, onDismiss: () -> Unit)
 @Composable
 private fun CardShell(
     modifier: Modifier = Modifier,
-    media: @Composable () -> Unit,
+    media: @Composable BoxScope.() -> Unit,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
