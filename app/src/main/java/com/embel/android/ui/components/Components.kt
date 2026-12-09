@@ -35,15 +35,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -102,12 +108,31 @@ fun EmbelButton(
         horizontalArrangement = Arrangement.spacedBy(Space.s2, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (busy) {
+        // A busy button keeps its size, so the controls beside it stay where they are. With an icon, the
+        // spinner takes the icon's place. A button that hugs its label and has no icon shows the spinner
+        // over the words, which stay in the layout unseen. A full-width button has room for both.
+        val spinner = @Composable {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = foreground)
-        } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
         }
-        Text(text, style = Type.label, color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val label = @Composable { labelModifier: Modifier ->
+            Text(text, style = Type.label, color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = labelModifier)
+        }
+        when {
+            icon != null -> {
+                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                    if (busy) spinner() else Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
+                }
+                label(Modifier)
+            }
+            busy && !fill -> Box(contentAlignment = Alignment.Center) {
+                label(Modifier.alpha(0f))
+                spinner()
+            }
+            else -> {
+                if (busy) spinner()
+                label(Modifier)
+            }
+        }
     }
 }
 
@@ -284,6 +309,54 @@ fun EmbelGroup(title: String, modifier: Modifier = Modifier, content: @Composabl
 @Composable
 fun EmbelGroupDivider() {
     HorizontalDivider(Modifier.padding(start = Space.s4), thickness = Size.border, color = Palette.border)
+}
+
+/**
+ * Rows that hold a section's place while it loads: the shape of the real rows, their text drawn as grey bars. A lone
+ * spinner is shorter than the rows that replace it, so everything under it moved when they arrived.
+ * [description] is what TalkBack says for the whole block ("Loading the plan").
+ */
+@Composable
+fun EmbelLoadingRows(description: String, count: Int = 3, subtitles: Boolean = false) {
+    Column(Modifier.clearAndSetSemantics { contentDescription = description }) {
+        repeat(count.coerceAtLeast(1)) { index ->
+            if (index > 0) EmbelGroupDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Size.control)
+                    .padding(horizontal = Space.s4, vertical = Space.s3),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s3),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PlaceholderText("Loading this row", Type.body)
+                    if (subtitles) PlaceholderText("Loading", Type.small)
+                }
+                PlaceholderText("Loading", Type.small)
+            }
+        }
+    }
+}
+
+/** Text that takes the room of real text in [style] and is drawn as a grey bar. */
+@Composable
+fun PlaceholderText(sample: String, style: TextStyle, modifier: Modifier = Modifier) {
+    Text(
+        sample,
+        style = style,
+        color = Color.Transparent,
+        maxLines = 1,
+        modifier = modifier.drawBehind {
+            val inset = size.height * 0.22f
+            drawRoundRect(
+                color = Palette.bgSunken,
+                topLeft = Offset(0f, inset),
+                size = androidx.compose.ui.geometry.Size(size.width, size.height - 2 * inset),
+                cornerRadius = CornerRadius(3.dp.toPx()),
+            )
+        },
+    )
 }
 
 enum class RowRole { Normal, Destructive }

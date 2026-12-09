@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,11 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import com.embel.android.data.BillingSummary
 import com.embel.android.data.EmbelWebApi
 import com.embel.android.data.InviteLink
@@ -50,6 +46,7 @@ import com.embel.android.ui.components.EmbelErrorMessage
 import com.embel.android.ui.components.EmbelField
 import com.embel.android.ui.components.EmbelGroupDivider
 import com.embel.android.ui.components.EmbelGroupRow
+import com.embel.android.ui.components.EmbelLoadingRows
 import com.embel.android.ui.components.TextDialog
 import com.embel.android.ui.components.Working
 import com.embel.android.ui.shell.ShellModel
@@ -340,11 +337,14 @@ fun WorkspaceSettings(account: Account, shell: ShellModel) {
                             }
                         }
                         renewal(plan)?.let { SettingsNote(it) }
-                        if (!isOwner) SettingsNote("Only the workspace owner can change the plan.")
-                        EmbelButton("See plans", onClick = shell::openPlans, variant = ButtonVariant.Secondary, fill = false)
                     } else {
-                        Spinner("Loading the plan")
+                        // The three rows hold their place while the plan is read, so Members and the owner's
+                        // buttons under this section do not move when it arrives.
+                        EmbelLoadingRows("Loading the plan")
                     }
+                    // Neither depends on what is being read, so both are in place from the start.
+                    if (!isOwner) SettingsNote("Only the workspace owner can change the plan.")
+                    EmbelButton("See plans", onClick = shell::openPlans, variant = ButtonVariant.Secondary, fill = false)
                 }
                 // Members
                 val team = members
@@ -355,7 +355,8 @@ fun WorkspaceSettings(account: Account, shell: ShellModel) {
                     },
                 ) {
                     if (team == null) {
-                        Spinner("Loading members")
+                        // One row for each person the workspace is already known to have.
+                        EmbelLoadingRows("Loading members", count = current.memberCount, subtitles = true)
                     } else {
                         Column {
                             team.members.forEachIndexed { index, member ->
@@ -531,13 +532,6 @@ fun WorkspaceSettings(account: Account, shell: ShellModel) {
             onConfirm = { run(item) },
             onDismiss = { confirm = null },
         )
-    }
-}
-
-@Composable
-private fun Spinner(description: String) {
-    Box(Modifier.semantics { contentDescription = description }) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.textMuted)
     }
 }
 
