@@ -48,6 +48,7 @@ import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.conversation.ConversationScreen
 import com.embel.android.ui.home.HomeScreen
 import com.embel.android.ui.library.LibraryScreen
+import com.embel.android.ui.plans.PlansScreen
 import com.embel.android.ui.projects.ProjectsScreen
 import com.embel.android.ui.settings.SettingsBack
 import com.embel.android.ui.settings.SettingsScreen
@@ -102,6 +103,9 @@ fun AppShell(app: AppModel, account: Account, shell: ShellModel = viewModel()) {
         // shell, so turning or unfolding the device keeps the board.
         shell.studio?.let { studio ->
             StyleStudioScreen(studio, onDone = shell::closeStudio)
+        }
+        if (shell.plansOpen) {
+            PlansScreen(app, shell, onClose = { shell.plansOpen = false })
         }
         if (deletingAccount) {
             DeleteAccountScreen(app, account, onClose = { deletingAccount = false })

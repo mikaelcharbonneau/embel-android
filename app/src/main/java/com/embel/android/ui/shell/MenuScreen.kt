@@ -63,7 +63,8 @@ fun MenuScreen(app: AppModel, account: Account, shell: ShellModel, onDeleteAccou
                         EmbelGroupRow(
                             credits.creditsLine,
                             value = "${credits.planName} plan",
-                            onClick = { shell.openSettings(SettingsCategory.Workspace) },
+                            // As on the website, the credits open Plans.
+                            onClick = shell::openPlans,
                         )
                     }
                 }

@@ -116,9 +116,25 @@ data class BillingSummary(
     val periodEnd: String,
     val subscription: Subscription? = null,
     val workspace: BillingWorkspace? = null,
+    /** The plans on sale, with this workspace's numbers. */
+    val plans: List<PlanInfo>? = null,
+    /** Who takes the payment: "stripe" (the website), "apple", "google", or null without a paid plan. */
+    val store: String? = null,
 ) {
     @Serializable
-    data class Subscription(val planId: String, val status: String, val cancelAtPeriodEnd: Boolean, val currentPeriodEnd: String)
+    data class Subscription(
+        val planId: String,
+        val status: String,
+        val cancelAtPeriodEnd: Boolean,
+        val currentPeriodEnd: String,
+        /** The plan this subscription changes to at its next renewal, when a switch is scheduled. */
+        val pendingPlanId: String? = null,
+        /** For a plan paid through Google Play: the product it was bought as. */
+        val googleProductId: String? = null,
+    )
+
+    @Serializable
+    data class PlanInfo(val id: String, val name: String, val monthlyCredits: Int, val maxMembers: Int? = null)
 
     @Serializable
     data class BillingWorkspace(val memberCount: Int, val maxMembers: Int, val freeAllowance: Boolean = false, val monthlyCredits: Int)

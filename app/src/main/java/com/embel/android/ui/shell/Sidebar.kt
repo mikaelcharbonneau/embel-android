@@ -177,8 +177,8 @@ fun Sidebar(
                         color = Palette.textMuted,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(role = Role.Button, onClickLabel = "Open the workspace’s plan and credits") {
-                                shell.openSettings(SettingsCategory.Workspace)
+                            .clickable(role = Role.Button, onClickLabel = "Open plans") {
+                                shell.openPlans()
                                 onWent()
                             }
                             .padding(horizontal = Space.s3, vertical = Space.s1),
