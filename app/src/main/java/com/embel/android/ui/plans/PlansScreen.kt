@@ -60,9 +60,11 @@ import com.embel.android.ui.Embel
 import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
 import com.embel.android.ui.components.EmbelErrorMessage
+import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.components.PageTitle
 import com.embel.android.ui.components.Working
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.settings.SettingsDates
 import com.embel.android.ui.settings.SettingsNote
 import com.embel.android.ui.shell.ShellModel
@@ -137,6 +139,8 @@ fun PlansScreen(app: AppModel, shell: ShellModel, onClose: () -> Unit) {
         shell.reload()
     }
 
+    val haptics = rememberHaptics()
+
     fun buy(plan: String, name: String) {
         val owner = workspace ?: return
         val host = activity ?: return
@@ -149,6 +153,7 @@ fun PlansScreen(app: AppModel, shell: ShellModel, onClose: () -> Unit) {
                 when (val outcome = purchases.buy(host, plan, owner.id, switching = store == "google")) {
                     is Purchases.Outcome.Recorded -> {
                         billing = outcome.billing
+                        haptics.play(Haptic.Success)
                         notice = if (outcome.billing.subscription?.pendingPlanId == plan) {
                             "Done. This workspace moves to $name when the current month ends."
                         } else {
@@ -163,8 +168,10 @@ fun PlansScreen(app: AppModel, shell: ShellModel, onClose: () -> Unit) {
                 throw error
             } catch (failure: GooglePurchaseFailure) {
                 problem = failure.text
+                haptics.play(Haptic.Failure)
             } catch (_: Exception) {
                 problem = "The purchase didn’t go through. Nothing was charged. Try again."
+                haptics.play(Haptic.Failure)
             } finally {
                 buying = null
             }

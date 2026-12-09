@@ -183,6 +183,7 @@ fun EmbelComposer(
 ) {
     val trimmed = text.trim()
     val canSend = enabled && trimmed.isNotEmpty() && trimmed.length <= 12_000
+    val haptics = rememberHaptics()
     Column(
         modifier
             .fillMaxWidth()
@@ -216,7 +217,10 @@ fun EmbelComposer(
             Box(
                 modifier = Modifier
                     .size(Size.control)
-                    .clickable(enabled = canSend, role = Role.Button, onClick = onSend)
+                    .clickable(enabled = canSend, role = Role.Button) {
+                        haptics.play(Haptic.Send)
+                        onSend()
+                    }
                     .semantics { contentDescription = "Send" },
                 contentAlignment = Alignment.Center,
             ) {

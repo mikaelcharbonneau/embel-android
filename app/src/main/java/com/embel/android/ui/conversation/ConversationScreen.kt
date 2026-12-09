@@ -25,8 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -74,15 +75,18 @@ import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
 import com.embel.android.ui.components.EmbelComposer
 import com.embel.android.ui.components.EmbelErrorMessage
+import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.components.Note
 import com.embel.android.ui.components.card
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.library.LibraryPicker
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
 import com.embel.android.ui.theme.Space
 import com.embel.android.ui.theme.Type
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -103,6 +107,14 @@ fun ConversationScreen(
     modifier: Modifier = Modifier,
 ) {
     var panelOpen by rememberSaveable { mutableStateOf(false) }
+    // One tap as Embel's reply lands, with its first words; a firmer one when Embel could not
+    // finish or something the person asked for could not be done (the message is by the reply box).
+    val haptics = rememberHaptics()
+    LaunchedEffect(model) {
+        launch { snapshotFlow { model.arrived.size }.drop(1).collect { haptics.play(Haptic.Arrived) } }
+        launch { snapshotFlow { model.failures }.drop(1).collect { haptics.play(Haptic.Failure) } }
+        launch { snapshotFlow { model.actionError }.drop(1).collect { if (it != null) haptics.play(Haptic.Failure) } }
+    }
     Column(modifier.fillMaxSize().background(Palette.bgCanvas)) {
         BrandBar(model, showsPanelButton = !panelBeside, onBack = onBack, onPanel = { panelOpen = true })
         HorizontalDivider(color = Palette.border)
@@ -363,13 +375,17 @@ private fun ChoicesToSend(model: BrandConversationModel, conversation: BrandConv
     val turn = conversation.choiceTurn
     val reply = turn?.reply
     val visible = turn != null && reply != null && !reply.single && reply.options.isNotEmpty() && model.ticked.isNotEmpty()
+    val haptics = rememberHaptics()
     AnimatedVisibility(visible) {
         if (turn != null && reply != null) {
             val count = model.ticked.size
             EmbelButton(
                 text = if (count == 1) "Send 1 choice" else "Send $count choices",
                 // Sent in the order Embel listed them.
-                onClick = { model.answer(turn, reply.options.map { it.id }.filter { it in model.ticked }) },
+                onClick = {
+                    haptics.play(Haptic.Send)
+                    model.answer(turn, reply.options.map { it.id }.filter { it in model.ticked })
+                },
                 enabled = !model.working,
                 modifier = Modifier.padding(start = Space.s2, end = Space.s2, top = Space.s2),
             )
@@ -400,6 +416,7 @@ private fun PinnedOptions(model: BrandConversationModel, conversation: BrandConv
 /** One tap answers a single-choice question; a multiple-choice question ticks, then sends. */
 @Composable
 private fun OptionButtons(turn: Turn, reply: GuidedReply, model: BrandConversationModel) {
+    val haptics = rememberHaptics()
     reply.options.forEach { option ->
         val ticked = option.id in model.ticked
         OptionCard(
@@ -408,7 +425,14 @@ private fun OptionButtons(turn: Turn, reply: GuidedReply, model: BrandConversati
             mode = if (reply.single) OptionMode.SendsOnTap else OptionMode.Tick,
             modifier = Modifier
                 .clickable(enabled = !model.working) {
-                    if (reply.single) model.answer(turn, listOf(option.id)) else model.toggle(option.id)
+                    if (reply.single) {
+                        // One tap answers, so it feels like Send.
+                        haptics.play(Haptic.Send)
+                        model.answer(turn, listOf(option.id))
+                    } else {
+                        haptics.play(Haptic.Selection)
+                        model.toggle(option.id)
+                    }
                 }
                 .semantics { selected = ticked },
         )

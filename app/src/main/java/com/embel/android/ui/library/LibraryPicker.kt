@@ -53,8 +53,10 @@ import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
 import com.embel.android.ui.components.EmbelEmptyState
 import com.embel.android.ui.components.EmbelErrorMessage
+import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.components.PageLoading
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
@@ -85,6 +87,7 @@ fun LibraryPicker(
     val api = Embel.backend?.webApi
     val scope = rememberCoroutineScope()
     val chosen = remember { mutableStateListOf<String>() }
+    val haptics = rememberHaptics()
     var adding by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -191,7 +194,10 @@ fun LibraryPicker(
                                 entry = entry,
                                 selected = selected,
                                 enabled = !adding && (selected || chosen.size < room),
-                                onClick = { if (selected) chosen.remove(entry.id) else chosen.add(entry.id) },
+                                onClick = {
+                                    haptics.play(Haptic.Selection)
+                                    if (selected) chosen.remove(entry.id) else chosen.add(entry.id)
+                                },
                             )
                         }
                     }

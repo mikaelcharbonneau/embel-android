@@ -54,11 +54,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -70,6 +70,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.embel.android.data.ThoughtPart
 import com.embel.android.data.thoughtDurationLabel
+import com.embel.android.ui.components.Haptic
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
@@ -238,12 +240,14 @@ fun ReplyActions(
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     var copiedAt by remember { mutableLongStateOf(0L) }
     Row(modifier.padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
         SmallAction(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, if (copied) "Copied" else "Copy") {
             clipboard.setText(AnnotatedString(text))
+            haptics.play(Haptic.Selection)
             copied = true
             val at = System.currentTimeMillis().also { copiedAt = it }
             scope.launch {
@@ -260,6 +264,7 @@ fun ReplyActions(
 @Composable
 private fun Thumb(value: String, rating: String?, onRate: (String) -> Unit) {
     val pressed = rating == value
+    val haptics = rememberHaptics()
     val icon = when {
         value == "up" && pressed -> Icons.Filled.ThumbUp
         value == "up" -> Icons.Outlined.ThumbUp
@@ -271,7 +276,10 @@ private fun Thumb(value: String, rating: String?, onRate: (String) -> Unit) {
         if (value == "up") "Good reply" else "Bad reply",
         tint = if (pressed) Palette.text else Palette.textMuted,
         modifier = Modifier.semantics { selected = pressed },
-    ) { onRate(value) }
+    ) {
+        haptics.play(Haptic.Selection)
+        onRate(value)
+    }
 }
 
 @Composable

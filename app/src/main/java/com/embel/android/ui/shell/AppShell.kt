@@ -1,6 +1,21 @@
 package com.embel.android.ui.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.remember
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,6 +60,7 @@ import com.embel.android.ui.Account
 import com.embel.android.ui.AppModel
 import com.embel.android.ui.account.DeleteAccountScreen
 import com.embel.android.ui.components.IconAction
+import com.embel.android.ui.conversation.BrandConversationModel
 import com.embel.android.ui.conversation.ConversationScreen
 import com.embel.android.ui.home.HomeScreen
 import com.embel.android.ui.library.LibraryScreen
@@ -117,9 +133,46 @@ fun AppShell(app: AppModel, account: Account, shell: ShellModel = viewModel()) {
 private val contentInsets: Modifier
     @Composable get() = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
 
+/** What fills a phone's screen. Later ones open over earlier ones, and Back leads down the list. */
+private enum class PhonePage { Tabs, Brand, Menu, Settings }
+
+private val ShellModel.phonePage: PhonePage
+    get() = when {
+        settingsOpen -> PhonePage.Settings
+        menuOpen -> PhonePage.Menu
+        conversation != null -> PhonePage.Brand
+        else -> PhonePage.Tabs
+    }
+
+/** The page Back leads to from the one on screen. */
+private val ShellModel.pageBehind: PhonePage
+    get() = when (phonePage) {
+        PhonePage.Settings -> if (menuOpen) PhonePage.Menu else if (conversation != null) PhonePage.Brand else PhonePage.Tabs
+        PhonePage.Menu -> if (conversation != null) PhonePage.Brand else PhonePage.Tabs
+        PhonePage.Brand, PhonePage.Tabs -> PhonePage.Tabs
+    }
+
+private fun ShellModel.leavePage() {
+    when (phonePage) {
+        PhonePage.Settings -> settingsOpen = false
+        PhonePage.Menu -> menuOpen = false
+        PhonePage.Brand -> closeBrand()
+        PhonePage.Tabs -> Unit
+    }
+}
+
+/** A page's move starts fast and settles gently, as the website's `--ease-out` does. */
+private val PageEase = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+/**
+ * A phone's pages. The Menu, Settings and a brand follow the system's back swipe: while the finger
+ * is down the page shrinks away under it, showing the page it leads to, and lifting the finger
+ * finishes the move from where it was; taking the swipe back puts the page back. The same motion
+ * plays by itself for the Back button and the pages' own Close and Back. With the system's
+ * "Remove animations" on, pages change at once.
+ */
 @Composable
 private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDeleteAccount: () -> Unit) {
-    val conversation = shell.conversation
     val names = shell.brands.brands.associate { it.id.lowercase() to it.name }
     // A window that narrows while Settings is the section on screen shows it as the phone's page.
     LaunchedEffect(shell.tab) {
@@ -128,40 +181,83 @@ private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDel
             shell.openSettings(shell.settingsCategory)
         }
     }
-    when {
-        shell.settingsOpen -> {
-            BackHandler { shell.settingsOpen = false }
-            SettingsScreen(app, account, shell, onDeleteAccount, leading = { SettingsBack { shell.settingsOpen = false } }, modifier = contentInsets.navigationBarsPadding())
+    // The brand on screen is kept while its page leaves, after the shell has let go of it.
+    val lastBrand = remember { arrayOfNulls<BrandConversationModel>(1) }
+    shell.conversation?.let { lastBrand[0] = it }
+    val brand = shell.conversation ?: lastBrand[0]
+
+    val page = shell.phonePage
+    val pages = remember { SeekableTransitionState(page) }
+    val transition = rememberTransition(pages, label = "page")
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(page) { pages.animateTo(page) }
+    // Declared before the pages, so a page's own Back (a picture open in Library, say) comes first.
+    PredictiveBackHandler(enabled = page != PhonePage.Tabs) { swipe ->
+        val behind = shell.pageBehind
+        try {
+            // The finger is down: the move is wherever the finger is, with no easing of its own.
+            swipe.collect { event -> pages.seekTo(event.progress, targetState = behind) }
+            shell.leavePage()
+        } catch (cancelled: CancellationException) {
+            // The swipe was taken back: the page returns from where it was.
+            scope.launch { pages.animateTo(page) }
+            throw cancelled
         }
-        shell.menuOpen -> {
-            BackHandler { shell.menuOpen = false }
-            MenuScreen(app, account, shell, onDeleteAccount, Modifier.then(contentInsets))
-        }
-        conversation != null -> {
-            BackHandler { shell.closeBrand() }
-            ConversationScreen(conversation, panelBeside = false, brandNames = names, onBack = shell::closeBrand, modifier = contentInsets)
-        }
-        else -> Column(Modifier.fillMaxSize()) {
-            val menuButton: @Composable () -> Unit = { IconAction(Icons.Outlined.Menu, "Menu", onClick = { shell.menuOpen = true }) }
-            Box(Modifier.weight(1f).then(contentInsets)) {
-                Section(app, account, shell, onDeleteAccount, menuButton, showsNewBrand = true)
+    }
+
+    transition.AnimatedContent(
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val change = if (targetState > initialState) {
+                // Opening: the new page fades in, rising a little, over the page before, which stays put.
+                (fadeIn(tween(200)) + slideInVertically(tween(250, easing = PageEase)) { it / 16 }) togetherWith
+                    ExitTransition.KeepUntilTransitionsFinished
+            } else {
+                // Leaving: the page shrinks away and fades, showing the page behind where it always was.
+                EnterTransition.None togetherWith
+                    (scaleOut(tween(250, easing = PageEase), targetScale = 0.9f) + fadeOut(tween(250, easing = PageEase)))
             }
-            HorizontalDivider(color = Palette.border)
-            NavigationBar(containerColor = Palette.bgCanvas, tonalElevation = 0.dp) {
-                ShellModel.Tab.phoneTabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = shell.tab == tab,
-                        onClick = { shell.tab = tab },
-                        icon = { Icon(tab.icon(), contentDescription = null) },
-                        label = { Text(tab.title, style = Type.caption) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Palette.text,
-                            selectedTextColor = Palette.text,
-                            indicatorColor = Palette.bgSelected,
-                            unselectedIconColor = Palette.textMuted,
-                            unselectedTextColor = Palette.textMuted,
-                        ),
-                    )
+            // Later pages are above earlier ones, whichever way the move goes.
+            change.apply { targetContentZIndex = targetState.ordinal.toFloat() }
+        },
+        contentKey = { it },
+    ) { shown ->
+        when (shown) {
+            PhonePage.Settings ->
+                SettingsScreen(
+                    app, account, shell, onDeleteAccount,
+                    leading = { SettingsBack { shell.settingsOpen = false } },
+                    modifier = Modifier.background(Palette.bgCanvas).then(contentInsets).navigationBarsPadding(),
+                )
+            PhonePage.Menu -> MenuScreen(app, account, shell, onDeleteAccount, Modifier.background(Palette.bgCanvas).then(contentInsets))
+            PhonePage.Brand -> brand?.let { conversation ->
+                ConversationScreen(
+                    conversation, panelBeside = false, brandNames = names, onBack = shell::closeBrand,
+                    modifier = Modifier.background(Palette.bgCanvas).then(contentInsets),
+                )
+            }
+            PhonePage.Tabs -> Column(Modifier.fillMaxSize().background(Palette.bgCanvas)) {
+                val menuButton: @Composable () -> Unit = { IconAction(Icons.Outlined.Menu, "Menu", onClick = { shell.menuOpen = true }) }
+                Box(Modifier.weight(1f).then(contentInsets)) {
+                    Section(app, account, shell, onDeleteAccount, menuButton, showsNewBrand = true)
+                }
+                HorizontalDivider(color = Palette.border)
+                NavigationBar(containerColor = Palette.bgCanvas, tonalElevation = 0.dp) {
+                    ShellModel.Tab.phoneTabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = shell.tab == tab,
+                            onClick = { shell.tab = tab },
+                            icon = { Icon(tab.icon(), contentDescription = null) },
+                            label = { Text(tab.title, style = Type.caption) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Palette.text,
+                                selectedTextColor = Palette.text,
+                                indicatorColor = Palette.bgSelected,
+                                unselectedIconColor = Palette.textMuted,
+                                unselectedTextColor = Palette.textMuted,
+                            ),
+                        )
+                    }
                 }
             }
         }
