@@ -180,7 +180,7 @@ class EmbelBackend(private val configuration: AppConfiguration) {
      */
     suspend fun brands(workspace: Workspace, after: BrandCursor?, limit: Int = 50): BrandPage {
         val params = mutableListOf(
-            "select" to "id,owner_id,title,current_revision,created_at",
+            "select" to "id,owner_id,title,current_revision,lifecycle_version,created_at",
             "owner_id" to "eq.${workspace.id}",
             "deleted_at" to "is.null",
             "deletion_requested_at" to "is.null",
@@ -205,6 +205,8 @@ class EmbelBackend(private val configuration: AppConfiguration) {
                 idea = detail?.idea,
                 createdAt = Timestamps.parse(row.createdAt),
                 cursor = BrandCursor(row.createdAt, row.id),
+                revision = row.currentRevision,
+                lifecycleVersion = row.lifecycleVersion,
             )
         }
         return BrandPage(brands, if (rows.size > limit) brands.lastOrNull()?.cursor else null)
@@ -319,6 +321,7 @@ private data class ProjectRow(
     @SerialName("owner_id") val ownerId: String,
     val title: String,
     @SerialName("current_revision") val currentRevision: Int,
+    @SerialName("lifecycle_version") val lifecycleVersion: Int = 0,
     @SerialName("created_at") val createdAt: String,
 )
 

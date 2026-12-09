@@ -203,6 +203,173 @@ class EmbelWebApi(
         send(HttpMethod.Post, "/api/account/deletion", buildJsonObject { put("confirmEmail", confirmEmail) }, timeoutMillis = 300_000)
     }
 
+    // Projects: rename, delete, restore (the routes the website's Projects page uses)
+
+    /** The brand's latest saved state (`GET /api/projects/{id}`): its revision and saved context. */
+    private suspend fun savedProject(id: String): Pair<Int, JsonObject> {
+        val project = send(HttpMethod.Get, "/api/projects/$id").obj()["project"]?.obj() ?: throw WebApiError.UnexpectedAnswer
+        if (!project.required("id").equals(id, ignoreCase = true)) throw WebApiError.UnexpectedAnswer
+        val revision = project.int("current_revision") ?: throw WebApiError.UnexpectedAnswer
+        val context = project["context"] as? JsonObject ?: throw WebApiError.UnexpectedAnswer
+        return revision to context
+    }
+
+    /**
+     * Renames a brand: the name its card shows from then on, even after a brand name is chosen. The
+     * chosen brand name, logo and brand kit are not touched. The name is saved as a new revision of
+     * the latest saved brand, with the rest of its saved context unchanged, as the website's Rename
+     * does. Returns the revision that holds it. When the answer is lost or the brand changed
+     * meanwhile, the brand is read again first, so a saved name is never reported as a failure.
+     * Throws [ProjectChangeFailure].
+     */
+    suspend fun renameProject(id: String, name: String): Int {
+        val (revision, context) = try {
+            savedProject(id)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw renameFailure(error)
+        }
+        // Already saved under this name (an earlier attempt whose answer was lost, or no change).
+        if (context.string("displayName") == name) return revision
+        val body = buildJsonObject {
+            put("expectedRevision", revision)
+            put("context", JsonObject(context + ("displayName" to JsonPrimitive(name))))
+        }
+        try {
+            val saved = send(HttpMethod.Patch, "/api/projects/$id", body).obj()["revision"]?.obj()
+                ?: throw WebApiError.UnexpectedAnswer
+            if (!saved.required("project_id").equals(id, ignoreCase = true) ||
+                saved.int("revision") != revision + 1 ||
+                (saved["context"] as? JsonObject)?.string("displayName") != name
+            ) throw WebApiError.UnexpectedAnswer
+            return revision + 1
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: WebApiError) {
+            if (error is WebApiError.SignedOut || (error is WebApiError.Refused && error.code != null)) throw renameFailure(error)
+            // A conflict, a lost answer or a server failure may hide a saved name.
+            val reloaded = runCatching { savedProject(id) }.getOrNull()
+            if (reloaded != null && reloaded.first > revision && reloaded.second.string("displayName") == name) return reloaded.first
+            if (error is WebApiError.Busy) throw ProjectChangeFailure(
+                "This project changed while you were renaming it. Try again to save the new name.",
+                ProjectChangeFailure.Recovery.Retry,
+            )
+            throw renameFailure(error)
+        }
+    }
+
+    private fun renameFailure(error: Exception) = when {
+        error is WebApiError.SignedOut -> ProjectChangeFailure(error.text, ProjectChangeFailure.Recovery.None)
+        error is WebApiError.Refused && error.code == "not_found" ->
+            ProjectChangeFailure("This project is no longer available to this account.", ProjectChangeFailure.Recovery.Refresh)
+        else -> ProjectChangeFailure("The name couldn’t be saved. Check your connection and try again.", ProjectChangeFailure.Recovery.Retry)
+    }
+
+    /**
+     * Moves a brand to Deleted projects ([delete]) or brings it back. Deleting also asks the server
+     * to stop the brand's AI work; restoring never restarts it. The change is tied to the revision
+     * and lifecycle version given, so a brand that changed elsewhere is never changed by mistake. A
+     * lost answer is settled by reading the brand, never by sending again. Throws [ProjectChangeFailure].
+     */
+    suspend fun changeDeletion(id: String, revision: Int, lifecycleVersion: Int, delete: Boolean): ProjectLifecycle {
+        val body = buildJsonObject {
+            put("expectedRevision", revision)
+            put("expectedLifecycleVersion", lifecycleVersion)
+            if (delete) put("stopActiveWork", true)
+        }
+        try {
+            val saved = lifecycleFrom(send(if (delete) HttpMethod.Post else HttpMethod.Delete, "/api/projects/$id/deletion", body), id)
+            if (saved.currentRevision != revision || saved.lifecycleVersion != lifecycleVersion + 1 ||
+                (saved.deletionState != DeletionState.Active) != delete
+            ) throw WebApiError.UnexpectedAnswer
+            return saved
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: WebApiError.SignedOut) {
+            throw ProjectChangeFailure(error.text, ProjectChangeFailure.Recovery.None)
+        } catch (error: WebApiError.Refused) {
+            throw ProjectChangeFailure(
+                if (error.code == "not_found") "This project is no longer available here. Refresh projects to check its current state."
+                else "This change could not be made. Refresh projects before trying again.",
+                ProjectChangeFailure.Recovery.Refresh,
+            )
+        } catch (_: WebApiError) {
+            return settleDeletion(id, revision, lifecycleVersion, delete)
+        }
+    }
+
+    /** Reads where a brand's deletion stands after an answer was lost, and says what happened. */
+    suspend fun settleDeletion(id: String, revision: Int, lifecycleVersion: Int, delete: Boolean): ProjectLifecycle {
+        val saved = try {
+            projectLifecycle(id)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: WebApiError.SignedOut) {
+            throw ProjectChangeFailure(error.text, ProjectChangeFailure.Recovery.None)
+        } catch (_: Exception) {
+            throw ProjectChangeFailure(
+                if (delete) "Moving this project to Deleted projects could not be confirmed. Check its status before trying again."
+                else "Restoring this project could not be confirmed. Check its status before trying again.",
+                ProjectChangeFailure.Recovery.CheckStatus,
+            )
+        }
+        val isDeleted = saved.deletionState != DeletionState.Active
+        if (saved.currentRevision == revision && saved.lifecycleVersion == lifecycleVersion + 1 && isDeleted == delete) return saved
+        if (saved.currentRevision == revision && saved.lifecycleVersion == lifecycleVersion && isDeleted != delete) {
+            throw ProjectChangeFailure(
+                if (delete) "The deletion has not been confirmed. You can try again safely."
+                else "The restoration has not been confirmed. You can try again safely.",
+                ProjectChangeFailure.Recovery.Retry,
+            )
+        }
+        throw ProjectChangeFailure(
+            "This project changed since it was loaded. Refresh projects before trying again.",
+            ProjectChangeFailure.Recovery.Refresh,
+        )
+    }
+
+    /** Where a brand's deletion stands (`GET /api/projects/{id}/deletion`). */
+    suspend fun projectLifecycle(id: String): ProjectLifecycle =
+        lifecycleFrom(send(HttpMethod.Get, "/api/projects/$id/deletion"), id)
+
+    private fun lifecycleFrom(answer: JsonElement, id: String): ProjectLifecycle {
+        val project = answer.obj()["project"]?.obj() ?: throw WebApiError.UnexpectedAnswer
+        val lifecycle = ProjectLifecycle.from(project)
+        if (!lifecycle.id.equals(id, ignoreCase = true)) throw WebApiError.UnexpectedAnswer
+        return lifecycle
+    }
+
+    /**
+     * One page of Deleted projects, newest first (`GET /api/projects/page?state=deleted`, the read
+     * the website's Deleted projects page uses). Names follow the same rule as the active list.
+     */
+    suspend fun deletedProjects(after: BrandCursor?, limit: Int = 50): DeletedProjectPage {
+        var path = "/api/projects/page?state=deleted&limit=$limit"
+        if (after != null) {
+            path += "&cursorCreatedAt=${after.createdAt.encodeURLParameter()}&cursorId=${after.id.encodeURLParameter()}"
+        }
+        val answer = send(HttpMethod.Get, path).obj()
+        val ownerId = answer.required("ownerId")
+        val projects = answer.array("items").map { item ->
+            val lifecycle = ProjectLifecycle.from(item.obj())
+            if (!lifecycle.ownerId.equals(ownerId, ignoreCase = true) || lifecycle.deletionState == DeletionState.Active) {
+                throw WebApiError.UnexpectedAnswer
+            }
+            DeletedProject(
+                id = lifecycle.id,
+                name = lifecycle.title,
+                revision = lifecycle.currentRevision,
+                lifecycleVersion = lifecycle.lifecycleVersion,
+                state = lifecycle.deletionState,
+                createdAt = Timestamps.parse(lifecycle.createdAt),
+                cursor = BrandCursor(lifecycle.createdAt, lifecycle.id),
+            )
+        }
+        val next = (answer["nextCursor"] as? JsonObject)?.let { BrandCursor(it.required("createdAt"), it.required("id")) }
+        return DeletedProjectPage(projects, next)
+    }
+
     // Custom styles (the routes the website's Styles page uses; docs/custom-styles.md there)
 
     /** The workspace's styles, most recently changed first. */

@@ -19,6 +19,9 @@ data class Brand(
     val createdAt: Instant?,
     /** Where this brand sits in the list, for reading the page after it. */
     val cursor: BrandCursor,
+    /** The saved revision and lifecycle version the list read, which tie a delete to exactly this brand. */
+    val revision: Int = 1,
+    val lifecycleVersion: Int = 0,
 )
 
 /** The position of a brand in the newest-first list: the stored `created_at` text and the id. */
