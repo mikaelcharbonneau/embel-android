@@ -5,7 +5,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
@@ -71,6 +70,7 @@ import com.embel.android.ui.settings.SettingsBack
 import com.embel.android.ui.settings.SettingsScreen
 import com.embel.android.ui.styles.StyleStudioScreen
 import com.embel.android.ui.styles.StylesScreen
+import com.embel.android.ui.theme.Motion
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Type
 import kotlinx.coroutines.launch
@@ -167,7 +167,7 @@ private fun ShellModel.leavePage() {
  * settling gently, as the website's `--ease-out` does. The parts of the move themselves are
  * linear, so that under a finger the page is exactly as far along as the finger is.
  */
-private val PageMove = tween<Float>(250, easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f))
+private val PageMove = tween<Float>(250, easing = Motion.easeOut)
 
 /**
  * A phone's pages. The Menu, Settings and a brand follow the system's back swipe: while the finger

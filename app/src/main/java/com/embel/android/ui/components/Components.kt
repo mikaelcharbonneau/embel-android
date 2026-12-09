@@ -63,7 +63,10 @@ import com.embel.android.ui.theme.Type
 
 enum class ButtonVariant { Primary, Secondary }
 
-/** The web app's `.e-button`: 44 dp tall, 6 dp corners, flat. Primary is ink with paper text. */
+/**
+ * The web app's `.e-button`: 44 dp tall, 6 dp corners, flat. Primary is ink with paper text. Pressed, it
+ * changes colour at once and keeps its size (`docs/motion.md` in the web app's repository).
+ */
 @Composable
 fun EmbelButton(
     text: String,
@@ -81,9 +84,9 @@ fun EmbelButton(
     // Disabled buttons stay readable: a muted fill, not a faded control.
     val background = when {
         !enabled -> Palette.bgSunken
-        primary && pressed -> Palette.accentHover
+        primary && pressed -> Palette.accentPressed
         primary -> Palette.accent
-        pressed -> Palette.bgCanvas
+        pressed -> Palette.bgPressed
         else -> Palette.bgPaper
     }
     val foreground = when {
