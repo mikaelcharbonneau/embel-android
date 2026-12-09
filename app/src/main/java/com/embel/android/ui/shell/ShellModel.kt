@@ -216,4 +216,16 @@ class BrandsModel {
             loadingMore = false
         }
     }
+
+    /** Shows a name saved with Rename at once, everywhere the brand is listed. */
+    fun renamed(id: String, name: String, revision: Int) {
+        val index = brands.indexOfFirst { it.id == id }
+        if (index < 0) return
+        brands[index] = brands[index].copy(name = name, revision = maxOf(brands[index].revision, revision))
+    }
+
+    /** Takes a brand that moved to Deleted projects off the list. */
+    fun removed(id: String) {
+        brands.removeAll { it.id == id }
+    }
 }
