@@ -2,6 +2,7 @@ package com.embel.android.ui.conversation
 
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +75,7 @@ import com.embel.android.data.thoughtDurationLabel
 import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.theme.EmbelShapes
+import com.embel.android.ui.theme.Motion
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
 import com.embel.android.ui.theme.Space
@@ -92,6 +95,33 @@ fun animationsOff(): Boolean {
     return remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
+}
+
+/**
+ * The options of a question that arrived while the conversation was open follow Embel's reply in:
+ * they fade and rise 8 dp over 300 ms, 80 ms behind it, as on the web (its docs/motion.md, "Results
+ * arriving"). Options that were already there when the conversation was opened are simply there,
+ * and with animations off they are there at once. Returns how far in they are, from 0 to 1, for
+ * [arriving]. [key] names the question, so the next one arrives anew and a rotation does not replay
+ * this one.
+ */
+@Composable
+fun rememberArrival(arrived: Boolean, key: String): () -> Float {
+    if (!arrived || animationsOff()) return { 1f }
+    var played by rememberSaveable(key) { mutableStateOf(false) }
+    val progress = remember(key) { Animatable(if (played) 1f else 0f) }
+    LaunchedEffect(key) {
+        progress.animateTo(1f, tween(Motion.slow, delayMillis = Motion.afterReply, easing = Motion.easeOut))
+        played = true
+    }
+    return { progress.value }
+}
+
+/** Draws a block on its way in (see [rememberArrival]): clear and 8 dp low at 0, in place at 1. */
+fun Modifier.arriving(progress: () -> Float): Modifier = graphicsLayer {
+    val along = progress()
+    alpha = along
+    translationY = (1f - along) * 8.dp.toPx()
 }
 
 /** Status text with a light sweeping across it while Embel works ("Thinking", "Sending…"). */

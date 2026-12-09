@@ -81,6 +81,9 @@ object Motion {
     /** `--duration-slow`: sheets, drawers and finished results. */
     const val slow = 300
 
+    /** How far behind Embel's reply the options of its question start. */
+    const val afterReply = 80
+
     /** `--ease-out`: entrances and exits. */
     val easeOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
