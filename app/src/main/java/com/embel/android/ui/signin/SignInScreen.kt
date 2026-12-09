@@ -1,5 +1,6 @@
 package com.embel.android.ui.signin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,12 +27,14 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -46,7 +49,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.embel.android.R
-import androidx.activity.compose.BackHandler
 import com.embel.android.data.AccountRules
 import com.embel.android.data.accountRequestMessage
 import com.embel.android.data.isEmailNotConfirmed
@@ -57,7 +59,9 @@ import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
 import com.embel.android.ui.components.EmbelErrorMessage
 import com.embel.android.ui.components.EmbelField
+import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.IconAction
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
 import com.embel.android.ui.theme.Space
@@ -83,6 +87,9 @@ fun SignInScreen(app: AppModel) {
     var passwordError by remember { mutableStateOf<String?>(null) }
     var confirmError by remember { mutableStateOf<String?>(null) }
     var formError by remember { mutableStateOf<String?>(null) }
+    // Signing in or creating the account was refused; the form says why.
+    val haptics = rememberHaptics()
+    LaunchedEffect(Unit) { snapshotFlow { formError }.collect { if (it != null) haptics.play(Haptic.Failure) } }
     var busy by remember { mutableStateOf(false) }
     var passwordShown by remember { mutableStateOf(false) }
     val passwordFocus = remember { FocusRequester() }

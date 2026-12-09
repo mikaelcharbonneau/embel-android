@@ -1,6 +1,7 @@
 package com.embel.android.ui.conversation
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -12,13 +13,13 @@ import com.embel.android.data.EmbelWebApi
 import com.embel.android.data.OpenTurn
 import com.embel.android.data.Turn
 import com.embel.android.data.WebApiError
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /**
  * A brand's conversation with Embel: the Strategy and Voice interview (competitors, audience,
@@ -73,6 +74,10 @@ class BrandConversationModel private constructor(
         private set
     /** Turns whose reply arrived while the conversation was open: shown word by word, once. */
     val arrived = mutableStateListOf<String>()
+
+    /** Counts the turns Embel could not finish while the conversation was open. */
+    var failures by mutableIntStateOf(0)
+        private set
 
     /** Kept for retries: the same key makes the server return the same brand, never a second one. */
     private val requestKey = UUID.randomUUID()
@@ -183,13 +188,14 @@ class BrandConversationModel private constructor(
 
     /** A newer reading of the conversation: notes which replies arrived in it. */
     private fun received(next: BrandConversation) {
-        val waiting = conversation?.items.orEmpty()
+        val before = conversation?.items.orEmpty()
             .filterIsInstance<com.embel.android.data.ConversationItem.TurnItem>()
             .filter { it.turn.status != Turn.Status.Answered }
-            .map { it.turn.id }
-            .toSet()
+        val waiting = before.map { it.turn.id }.toSet()
+        val unfailed = before.filter { it.turn.status != Turn.Status.Failed }.map { it.turn.id }.toSet()
         for (item in next.items.filterIsInstance<com.embel.android.data.ConversationItem.TurnItem>()) {
             if (item.turn.status == Turn.Status.Answered && item.turn.id in waiting && item.turn.id !in arrived) arrived.add(item.turn.id)
+            if (item.turn.status == Turn.Status.Failed && item.turn.id in unfailed) failures += 1
             // A rating read from the server is the truth again.
             if (ratings[item.turn.id] == (item.turn.feedback ?: "")) ratings.remove(item.turn.id)
         }

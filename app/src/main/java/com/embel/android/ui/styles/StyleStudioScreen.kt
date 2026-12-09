@@ -79,15 +79,17 @@ import com.embel.android.ui.components.EmbelButton
 import com.embel.android.ui.components.EmbelComposer
 import com.embel.android.ui.components.EmbelEmptyState
 import com.embel.android.ui.components.EmbelErrorMessage
+import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.components.PageLoading
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
 import com.embel.android.ui.theme.Space
 import com.embel.android.ui.theme.Type
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Create a custom style, as on the web app and the iPhone app: pictures from Stock, the Library or
@@ -121,13 +123,18 @@ fun StyleStudioScreen(model: StyleStudioModel, onDone: (saved: Boolean) -> Unit)
         }
     }
 
+    val haptics = rememberHaptics()
+
     fun save() {
         if (closing) return
         closing = true
         scope.launch {
             val kept = model.saveStyle()
             closing = false
-            if (kept) onDone(true)
+            if (kept) {
+                haptics.play(Haptic.Success)
+                onDone(true)
+            }
         }
     }
 

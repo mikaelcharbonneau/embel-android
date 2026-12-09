@@ -52,7 +52,9 @@ import com.embel.android.data.StyleRuleHeading
 import com.embel.android.data.StyleRuleLevel
 import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
+import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.IconAction
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
@@ -126,6 +128,7 @@ fun StyleRulesView(model: StyleStudioModel, onRebuild: () -> Unit) {
 @Composable
 private fun RuleCard(model: StyleStudioModel, heading: StyleRuleHeading) {
     val rules = model.rules.filter { it.heading == heading }
+    val haptics = rememberHaptics()
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s2)) {
             Heading(heading.title)
@@ -146,7 +149,10 @@ private fun RuleCard(model: StyleStudioModel, heading: StyleRuleHeading) {
                 Box(
                     Modifier
                         .heightIn(min = Size.control)
-                        .clickable(role = Role.Button) { model.cycle(rule.id) }
+                        .clickable(role = Role.Button) {
+                            haptics.play(Haptic.Selection)
+                            model.cycle(rule.id)
+                        }
                         .semantics { contentDescription = "${rule.level.label}, change level" },
                     contentAlignment = Alignment.Center,
                 ) {

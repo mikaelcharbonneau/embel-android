@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -36,7 +37,9 @@ import com.embel.android.data.ProjectLifecycle
 import com.embel.android.data.WebApiError
 import com.embel.android.ui.components.EmbelErrorMessage
 import com.embel.android.ui.components.EmbelField
+import com.embel.android.ui.components.Haptic
 import com.embel.android.ui.components.IconAction
+import com.embel.android.ui.components.rememberHaptics
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
@@ -44,6 +47,7 @@ import com.embel.android.ui.theme.Space
 import com.embel.android.ui.theme.Type
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 // Rename, Delete and Restore for brands, as on the web app's Projects page and in the iPhone app: a
@@ -155,6 +159,12 @@ class ProjectLifecycleModel(private val scope: CoroutineScope) {
 /** The failure of a delete or restore, with its way out: Try again, Check status or Refresh projects. */
 @Composable
 fun ProjectFailureDialog(model: ProjectLifecycleModel, refresh: () -> Unit) {
+    // The page says what happened; the hand feels whether it worked.
+    val haptics = rememberHaptics()
+    LaunchedEffect(model) {
+        launch { snapshotFlow { model.failure }.drop(1).collect { if (it != null) haptics.play(Haptic.Failure) } }
+        launch { snapshotFlow { model.notice }.drop(1).collect { if (it != null) haptics.play(Haptic.Success) } }
+    }
     val failure = model.failure ?: return
     val action = when (failure.failure.recovery) {
         ProjectChangeFailure.Recovery.Retry -> "Try again"
