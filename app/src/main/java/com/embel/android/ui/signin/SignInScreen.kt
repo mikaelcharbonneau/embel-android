@@ -46,6 +46,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.embel.android.R
+import androidx.activity.compose.BackHandler
+import com.embel.android.data.AccountRules
+import com.embel.android.data.accountRequestMessage
 import com.embel.android.data.isEmailNotConfirmed
 import com.embel.android.data.isWrongCredentials
 import com.embel.android.ui.AppModel
@@ -63,41 +66,98 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * Sign in with Google (when it is switched on) or with the email and password of an existing
- * Embel account. Creating an account and resetting a password stay on the web for now, as on iPhone.
+ * Sign in with Google (when it is switched on) or with an email and password, as on the website and
+ * the iPhone app: create an account, or ask for a password reset link. Email links come back to the
+ * app ([AppModel.openEmailLink]).
  */
 @Composable
 fun SignInScreen(app: AppModel) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var signingUp by rememberSaveable { mutableStateOf(false) }
+    /** The address a confirmation email went to: the page then says to check it. */
+    var confirmationSentTo by rememberSaveable { mutableStateOf<String?>(null) }
+    var forgotOpen by rememberSaveable { mutableStateOf(false) }
     var emailError by remember { mutableStateOf<String?>(null) }
     var passwordError by remember { mutableStateOf<String?>(null) }
+    var confirmError by remember { mutableStateOf<String?>(null) }
     var formError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var passwordShown by remember { mutableStateOf(false) }
     val passwordFocus = remember { FocusRequester() }
+    val confirmFocus = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val links = LocalUriHandler.current
 
+    if (forgotOpen) {
+        BackHandler { forgotOpen = false }
+        ForgotPasswordScreen(app, initialEmail = email.trim(), onBack = { forgotOpen = false })
+        return
+    }
+    confirmationSentTo?.let { address ->
+        BackHandler { confirmationSentTo = null }
+        CheckEmailScreen(app, address, onBack = {
+            confirmationSentTo = null
+            signingUp = false
+        })
+        return
+    }
+
+    fun switchMode() {
+        signingUp = !signingUp
+        password = ""
+        confirmPassword = ""
+        emailError = null
+        passwordError = null
+        confirmError = null
+        formError = null
+        app.clearNotice()
+    }
+
     fun submit() {
         if (busy) return
         val address = email.trim()
-        emailError = if (address.isEmpty()) "Enter your email address." else null
-        passwordError = if (password.isEmpty()) "Enter your password." else null
+        emailError = AccountRules.emailProblem(address)
+        passwordError = when {
+            signingUp -> AccountRules.newPasswordProblem(password)
+            password.isEmpty() -> "Enter your password."
+            password.length > 1024 -> "Use a password of 1,024 characters or fewer."
+            else -> null
+        }
+        confirmError = when {
+            !signingUp || passwordError != null -> null
+            confirmPassword.isEmpty() -> "Enter the same password again."
+            confirmPassword != password -> "The two passwords don’t match. Enter the same password again."
+            else -> null
+        }
         formError = null
         app.clearNotice()
-        if (emailError != null || passwordError != null) return
+        if (emailError != null || passwordError != null || confirmError != null) return
         focus.clearFocus()
         busy = true
         scope.launch {
             try {
-                app.signIn(address, password)
-                password = ""
+                if (signingUp) {
+                    val confirming = app.signUp(address, password)
+                    password = ""
+                    confirmPassword = ""
+                    if (confirming) confirmationSentTo = address
+                } else {
+                    app.signIn(address, password)
+                    password = ""
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 formError = when {
+                    signingUp -> {
+                        password = ""
+                        confirmPassword = ""
+                        accountRequestMessage(error)
+                            ?: "Account creation couldn’t be confirmed. Check your connection and email before trying again."
+                    }
                     isWrongCredentials(error) -> "That email and password don’t match an account. Check both and try again."
                     isEmailNotConfirmed(error) -> "This email address isn’t confirmed yet. Open the confirmation link we emailed you, then sign in."
                     else -> "We couldn’t sign you in just now. Check your connection and try again."
@@ -150,7 +210,12 @@ fun SignInScreen(app: AppModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.s4)) {
                     Image(painterResource(R.drawable.embel_mark), contentDescription = null, modifier = Modifier.size(32.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(Space.s1)) {
-                        Text("Sign in to Embel", style = Type.titleLarge, color = Palette.text, modifier = Modifier.semantics { heading() })
+                        Text(
+                            if (signingUp) "Create your Embel account" else "Sign in to Embel",
+                            style = Type.titleLarge,
+                            color = Palette.text,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         Text(
                             if (app.googleEnabled) "Continue with Google, or use your email and password."
                             else "Use the email and password of your Embel account.",
@@ -186,21 +251,57 @@ fun SignInScreen(app: AppModel) {
                         value = password,
                         onValueChange = { password = it },
                         error = passwordError,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                        keyboardActions = KeyboardActions(onGo = { submit() }),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = if (signingUp) ImeAction.Next else ImeAction.Go,
+                            autoCorrectEnabled = false,
+                        ),
+                        keyboardActions = KeyboardActions(onNext = { confirmFocus.requestFocus() }, onGo = { submit() }),
                         visualTransformation = if (passwordShown) VisualTransformation.None else PasswordVisualTransformation(),
                         focusRequester = passwordFocus,
                         trailing = {
                             IconAction(
                                 icon = if (passwordShown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                description = if (passwordShown) "Hide password" else "Show password",
+                                description = when {
+                                    passwordShown && signingUp -> "Hide passwords"
+                                    passwordShown -> "Hide password"
+                                    signingUp -> "Show passwords"
+                                    else -> "Show password"
+                                },
                                 tint = Palette.textMuted,
                                 onClick = { passwordShown = !passwordShown },
                             )
                         },
                     )
+                    if (signingUp) {
+                        if (passwordError == null) Text("Use at least 12 characters.", style = Type.small, color = Palette.textMuted)
+                        EmbelField(
+                            label = "Confirm password",
+                            value = confirmPassword,
+                            onValueChange = { confirmPassword = it },
+                            error = confirmError,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                            keyboardActions = KeyboardActions(onGo = { submit() }),
+                            visualTransformation = if (passwordShown) VisualTransformation.None else PasswordVisualTransformation(),
+                            focusRequester = confirmFocus,
+                        )
+                    } else {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            TextLink("Forgot password?", enabled = !busy) { forgotOpen = true }
+                        }
+                    }
                     (formError ?: app.signInNotice)?.let { EmbelErrorMessage(it) }
-                    EmbelButton("Sign in", onClick = ::submit, busy = busy)
+                    EmbelButton(if (signingUp) "Create account" else "Sign in", onClick = ::submit, busy = busy)
+                    if (signingUp) {
+                        Embel.configuration?.webUrl?.let { web ->
+                            Consent(web)
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s1)) {
+                    Text(if (signingUp) "Already have an account?" else "New to Embel?", style = Type.small, color = Palette.textMuted)
+                    TextLink(if (signingUp) "Sign in" else "Create account", enabled = !busy, onClick = ::switchMode)
                 }
 
                 Embel.configuration?.webUrl?.let { web ->
