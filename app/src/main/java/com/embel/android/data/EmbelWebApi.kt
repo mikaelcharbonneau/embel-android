@@ -84,6 +84,21 @@ class EmbelWebApi(
             put("expectedRevision", revision)
         }))
 
+    /** Try again: asks Embel again for the open turn, as a new turn. It starts no AI work itself. */
+    suspend fun retry(projectId: String, turnId: String, revision: Int): BrandConversation =
+        conversationFrom(send(HttpMethod.Post, "/api/app/brands/$projectId/retry", buildJsonObject {
+            put("turnId", turnId)
+            put("expectedRevision", revision)
+        }))
+
+    /** Rates one of Embel's replies "up" or "down", or clears the rating with null. */
+    suspend fun rateReply(projectId: String, turnId: String, rating: String?) {
+        send(HttpMethod.Put, "/api/projects/$projectId/reply-feedback", buildJsonObject {
+            put("turnId", turnId)
+            put("rating", rating)
+        })
+    }
+
     /**
      * Asks Embel for the open turn, as the website's project page does. The server gives the key,
      * so a repeated tap, a retry or the website asking for the same step all reuse one run.

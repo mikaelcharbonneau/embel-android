@@ -6,6 +6,7 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.ExternalAuthAction
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.handleDeeplinks
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -109,6 +110,47 @@ class EmbelBackend(private val configuration: AppConfiguration) {
             this.email = email
             this.password = password
         }
+    }
+
+    // Email accounts, as on the website and the iPhone app. Email links come back through
+    // embel://auth-callback ([handleDeeplink]).
+
+    /** Creates an account; a confirmation email is on its way unless the project signs people in at once. */
+    suspend fun signUp(email: String, password: String): SignUpOutcome {
+        try {
+            supabase.auth.signUpWith(Email, redirectUrl = REDIRECT) {
+                this.email = email
+                this.password = password
+            }
+        } catch (error: RestException) {
+            // An address that already has an account gets the same answer, so it is never revealed.
+            if (authErrorCode(error) == "user_already_exists" || authErrorCode(error) == "email_exists") {
+                return SignUpOutcome.ConfirmationRequired
+            }
+            throw error
+        }
+        val user = supabase.auth.currentSessionOrNull()?.user ?: return SignUpOutcome.ConfirmationRequired
+        // The same rule as signing in: no session without a confirmed email address.
+        if (user.emailConfirmedAt == null) {
+            runCatching { supabase.auth.signOut(SignOutScope.LOCAL) }
+            return SignUpOutcome.ConfirmationRequired
+        }
+        return SignUpOutcome.SignedIn
+    }
+
+    /** Sends the sign-up confirmation email again. Succeeds whether or not the address has an account. */
+    suspend fun resendConfirmation(email: String) {
+        supabase.auth.resendEmail(OtpType.Email.SIGNUP, email, redirectUrl = REDIRECT)
+    }
+
+    /** Emails a link for choosing a new password. Succeeds whether or not the address has an account. */
+    suspend fun requestPasswordReset(email: String) {
+        supabase.auth.resetPasswordForEmail(email, redirectUrl = REDIRECT)
+    }
+
+    /** Sets a new password for the signed-in account (after a password reset link). */
+    suspend fun updatePassword(password: String) {
+        supabase.auth.updateUser { this.password = password }
     }
 
     /**
@@ -293,6 +335,79 @@ sealed interface AccountState {
     /** Google signed someone in whose email it hasn't confirmed; they were signed out again. */
     data object EmailNotConfirmed : AccountState
     data class SignedIn(val email: String) : AccountState
+}
+
+/** Where the email links come back to: the app, as on iPhone. On the Supabase project's list of redirect addresses. */
+private const val REDIRECT = "embel://auth-callback"
+
+enum class SignUpOutcome {
+    /** Signed in straight away (a project that doesn't ask for confirmation). */
+    SignedIn,
+    /** A confirmation email is on its way (or the address already has an account). */
+    ConfirmationRequired,
+}
+
+/** What an embel://auth-callback link from an email says, read before Supabase signs the person in with it. */
+enum class EmailLinkKind {
+    /** A password reset link: the person chooses a new password next. */
+    Recovery,
+    /** A sign-up confirmation (or another sign-in link). */
+    Confirmation,
+    /** Supabase refused it: expired, or already used. */
+    Refused,
+    /** Not an email link (Google's return). */
+    None;
+
+    companion object {
+        /** Reads the link's fragment and query, as `key=value` pairs joined by `&`. */
+        fun of(fragment: String?, query: String?): EmailLinkKind {
+            val names = listOfNotNull(fragment, query).joinToString("&").split("&").associate {
+                val parts = it.split("=", limit = 2)
+                parts[0] to parts.getOrElse(1) { "" }
+            }
+            return when {
+                names.containsKey("error") || names.containsKey("error_code") || names.containsKey("error_description") -> Refused
+                names["type"] == "recovery" -> Recovery
+                names["type"] == "signup" || names["type"] == "email" || names["type"] == "magiclink" -> Confirmation
+                else -> None
+            }
+        }
+    }
+}
+
+/** True when Supabase refused an account request because too many were made. */
+fun isRateLimited(error: Throwable): Boolean =
+    authErrorCode(error).let { it == "over_request_rate_limit" || it == "over_email_send_rate_limit" }
+
+/**
+ * The words for a refused account request (create account, reset password, new password), as the
+ * website and the iPhone app say them; `null` when the cause isn't one of these.
+ */
+fun accountRequestMessage(error: Throwable): String? = when (authErrorCode(error)) {
+    "over_request_rate_limit", "over_email_send_rate_limit" -> "Too many account attempts. Wait a little before trying again."
+    "weak_password" -> "Choose a stronger password. Avoid common passwords and ones exposed in data breaches."
+    "same_password" -> "Choose a password you haven’t used for this account."
+    "captcha_failed" -> "The security check didn’t pass. Please try again."
+    "signup_disabled" -> "Account creation is unavailable right now. Please try again shortly."
+    else -> null
+}
+
+/** The account form's checks, as on iPhone. */
+object AccountRules {
+    fun emailProblem(address: String): String? {
+        if (address.isEmpty()) return "Enter your email address."
+        val parts = address.split("@")
+        val valid = address.length <= 320 && parts.size == 2 && parts[0].isNotEmpty() && "." in parts[1] && " " !in address
+        return if (valid) null else "Enter a valid email address, like name@example.com."
+    }
+
+    /** For a new password (creating an account, or after a reset link). */
+    fun newPasswordProblem(password: String): String? = when {
+        password.isEmpty() -> "Create a password of at least 12 characters."
+        password.length > 1024 -> "Use a password of 1,024 characters or fewer."
+        password.length < 12 -> "This password has ${password.length} character${if (password.length == 1) "" else "s"}. Use at least 12."
+        else -> null
+    }
 }
 
 sealed class BackendError : Exception() {

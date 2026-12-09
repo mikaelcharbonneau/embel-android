@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.embel.android.ui.AppModel
 import com.embel.android.ui.Embel
+import com.embel.android.ui.signin.NewPasswordScreen
 import com.embel.android.ui.signin.SignInScreen
 import com.embel.android.ui.components.EmbelEmptyState
 import com.embel.android.ui.components.PageLoading
@@ -26,6 +28,9 @@ import com.embel.android.ui.theme.EmbelTheme
 import com.embel.android.ui.theme.Palette
 
 class MainActivity : ComponentActivity() {
+    /** The same model the screens use (this activity's). */
+    private val app: AppModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Light bars over the canvas: the app is light only, as the web app is.
@@ -46,9 +51,16 @@ class MainActivity : ComponentActivity() {
         handleSignInReturn(intent)
     }
 
-    /** Google sends the person back through embel://auth-callback; Supabase finishes the session. */
+    /**
+     * Google, and the confirmation and password reset emails, send the person back through
+     * embel://auth-callback; Supabase finishes the session. The app reads the link first, so a reset
+     * link leads to New password and a refused link says why.
+     */
     private fun handleSignInReturn(intent: Intent?) {
-        if (intent?.data?.scheme == "embel") Embel.backend?.handleDeeplink(intent)
+        val data = intent?.data ?: return
+        if (data.scheme != "embel") return
+        app.openEmailLink(data)
+        Embel.backend?.handleDeeplink(intent)
     }
 }
 
@@ -65,5 +77,6 @@ private fun Root(app: AppModel = viewModel()) {
         AppModel.Phase.SignedOut -> SignInScreen(app)
         // A different account starts with fresh lists.
         is AppModel.Phase.SignedIn -> key(phase.account.email) { AppShell(app, phase.account) }
+        is AppModel.Phase.ChoosingPassword -> NewPasswordScreen(app, phase.account)
     }
 }

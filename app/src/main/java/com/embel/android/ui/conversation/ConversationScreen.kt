@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -75,7 +76,6 @@ import com.embel.android.ui.components.EmbelComposer
 import com.embel.android.ui.components.EmbelErrorMessage
 import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.components.Note
-import com.embel.android.ui.components.Working
 import com.embel.android.ui.components.card
 import com.embel.android.ui.library.LibraryPicker
 import com.embel.android.ui.theme.EmbelShapes
@@ -170,6 +170,10 @@ private fun BrandBar(model: BrandConversationModel, showsPanelButton: Boolean, o
 private fun Chat(model: BrandConversationModel, brandNames: Map<String, String>, modifier: Modifier) {
     val list = rememberLazyListState()
     val conversation = model.conversation
+    val scope = rememberCoroutineScope()
+    val still = animationsOff()
+    // The person scrolled up from the end: Jump to latest shows.
+    val away by remember { derivedStateOf { list.canScrollForward && list.layoutInfo.totalItemsCount > 0 } }
     // Whenever the conversation changes (a message sent, Embel's reply arriving), bring the start of
     // the newest part into view, so a long reply is read from its top.
     LaunchedEffect(conversation?.items?.lastOrNull()?.key, conversation?.revision, model.phase) {
@@ -177,9 +181,10 @@ private fun Chat(model: BrandConversationModel, brandNames: Map<String, String>,
         if (count > 0) list.animateScrollToItem(count - 1)
     }
     Column(modifier.fillMaxHeight()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             state = list,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val itemModifier = Modifier.widthIn(max = Size.conversationMax).fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s2)
@@ -187,7 +192,7 @@ private fun Chat(model: BrandConversationModel, brandNames: Map<String, String>,
                 BrandConversationModel.Phase.Saving, BrandConversationModel.Phase.Loading -> {
                     model.prompt?.let { prompt -> item { UserBubble(prompt, itemModifier) } }
                     item {
-                        Working(
+                        ShimmerText(
                             if (phase == BrandConversationModel.Phase.Saving) "Saving your brand…" else "Loading…",
                             itemModifier,
                         )
@@ -205,14 +210,16 @@ private fun Chat(model: BrandConversationModel, brandNames: Map<String, String>,
                 BrandConversationModel.Phase.Ready -> if (conversation != null) {
                     val earlier = StepLabel.previousStages(conversation.items)
                     items(conversation.items, key = { it.key }) { item ->
+                        // New parts fade in and the list moves smoothly as they arrive.
+                        val moving = if (still) itemModifier else Modifier.animateItem().then(itemModifier)
                         when (item) {
-                            is ConversationItem.User -> UserBubble(item.text, itemModifier)
+                            is ConversationItem.User -> UserBubble(item.text, moving)
                             is ConversationItem.TurnItem -> TurnView(
                                 turn = item.turn,
                                 open = conversation.open?.takeIf { it.turnId == item.turn.id },
                                 showsStep = StepLabel.isShown(item.turn.stage, earlier[item.turn.id], conversation.stage),
                                 model = model,
-                                modifier = itemModifier,
+                                modifier = moving,
                             )
                         }
                     }
@@ -220,6 +227,19 @@ private fun Chat(model: BrandConversationModel, brandNames: Map<String, String>,
                 }
             }
             item { Spacer(Modifier.size(Space.s3)) }
+        }
+        // Qualified so the outer Column's ColumnScope overload isn't picked inside this Box.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = away && model.phase == BrandConversationModel.Phase.Ready,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Space.s3),
+        ) {
+            JumpToLatest(onClick = {
+                scope.launch {
+                    val count = list.layoutInfo.totalItemsCount
+                    if (count > 0) list.animateScrollToItem(count - 1)
+                }
+            })
+        }
         }
         if (model.phase == BrandConversationModel.Phase.Ready && conversation?.stage != null) {
             AnswerBar(model, conversation, brandNames)
@@ -231,6 +251,7 @@ private fun Chat(model: BrandConversationModel, brandNames: Map<String, String>,
 private fun Footer(model: BrandConversationModel, conversation: BrandConversation, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.s3)) {
         model.actionError?.let { EmbelErrorMessage(it) }
+        model.feedbackError?.let { Note(it) }
         if (conversation.open == null) {
             Note(
                 if (conversation.stage == null) "This brand’s conversation hasn’t started yet. Continue it in Embel on the web."
@@ -300,7 +321,7 @@ private fun AnswerBar(model: BrandConversationModel, conversation: BrandConversa
                 verticalArrangement = Arrangement.spacedBy(Space.s2),
             ) {
                 PinnedOptions(model, conversation, Modifier.heightIn(max = optionsLimit))
-                if (model.sending) Working(model.filesStatus ?: "Sending…")
+                if (model.sending) ShimmerText(model.filesStatus ?: "Sending…")
                 EmbelComposer(
                     text = reply,
                     onTextChange = { reply = it },
@@ -400,20 +421,44 @@ private fun TurnView(turn: Turn, open: OpenTurn?, showsStep: Boolean, model: Bra
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.s3)) {
         if (showsStep) Text(JourneyStep.label(turn.stage), style = Type.small, color = Palette.textMuted)
         when (turn.status) {
-            Turn.Status.Working -> Working(workingText(turn, open))
+            Turn.Status.Working -> ThinkingPanel(live = true, parts = turn.thoughts, label = workingText(turn, open))
             Turn.Status.NotStarted -> if (open != null) {
-                if (model.sending) Working("Asking Embel…")
+                if (model.sending) ShimmerText("Asking Embel…")
                 else EmbelButton("Ask Embel", onClick = model::ask, fill = false)
             }
-            Turn.Status.Failed -> Note("This step didn’t finish, and its credits were returned. Open this brand in Embel on the web to try it again.")
-            Turn.Status.Answered -> turn.reply?.let { reply ->
-                Text(reply.message, style = Type.body, color = Palette.text)
-                reply.question?.let { Text(it, style = Type.titleSmall, color = Palette.text) }
-                // Answered: show what was chosen. Options still to answer sit above the reply box.
-                turn.chosenOptionIds?.let { chosen ->
-                    reply.options.filter { it.id in chosen }.forEach { option ->
-                        OptionCard(option, selected = true, mode = OptionMode.Answered)
+            Turn.Status.Failed -> {
+                ThinkingPanel(live = false, parts = turn.thoughts, seconds = turn.thoughtSeconds)
+                Note("This step didn’t finish, and its credits were returned.")
+                if (model.canRetry(turn)) {
+                    EmbelButton(
+                        "Try again",
+                        onClick = { model.retry(turn) },
+                        variant = ButtonVariant.Secondary,
+                        fill = false,
+                        enabled = !model.working,
+                    )
+                }
+            }
+            Turn.Status.Answered -> {
+                ThinkingPanel(live = false, parts = turn.thoughts, seconds = turn.thoughtSeconds)
+                turn.reply?.let { reply ->
+                    // A reply that arrived while the conversation was open appears word by word, once.
+                    RevealText(reply.message, animate = turn.id in model.arrived)
+                    reply.question?.let { Text(it, style = Type.titleSmall, color = Palette.text) }
+                    // Answered: show what was chosen. Options still to answer sit above the reply box.
+                    turn.chosenOptionIds?.let { chosen ->
+                        reply.options.filter { it.id in chosen }.forEach { option ->
+                            OptionCard(option, selected = true, mode = OptionMode.Answered)
+                        }
                     }
+                    ReplyActions(
+                        text = listOfNotNull(reply.message, reply.question).joinToString("\n\n"),
+                        rating = model.rating(turn),
+                        onRate = { thumb -> model.rate(turn, thumb) },
+                        onRetry = if (model.canRetry(turn)) ({ model.retry(turn) }) else null,
+                        retryEnabled = !model.working,
+                        modifier = Modifier.padding(top = 0.dp),
+                    )
                 }
             }
         }

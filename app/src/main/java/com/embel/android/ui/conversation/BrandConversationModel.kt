@@ -2,6 +2,7 @@ package com.embel.android.ui.conversation
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.embel.android.data.AttachedPicture
@@ -65,6 +66,13 @@ class BrandConversationModel private constructor(
         private set
     /** The options ticked in a multiple-choice question, before Send. */
     val ticked = mutableStateListOf<String>()
+    /** Ratings changed here, by turn, until a reading of the conversation confirms them ("" = cleared). */
+    private val ratings = mutableStateMapOf<String, String>()
+    /** A rating could not be saved. */
+    var feedbackError: String? by mutableStateOf(null)
+        private set
+    /** Turns whose reply arrived while the conversation was open: shown word by word, once. */
+    val arrived = mutableStateListOf<String>()
 
     /** Kept for retries: the same key makes the server return the same brand, never a second one. */
     private val requestKey = UUID.randomUUID()
@@ -128,6 +136,64 @@ class BrandConversationModel private constructor(
             conversation = api.answer(projectId, turn.id, optionIds, revision)
             ticked.clear()
         }
+    }
+
+    /** This person's rating of a reply, with any change made here. */
+    fun rating(turn: Turn): String? = ratings[turn.id]?.ifEmpty { null } ?: if (turn.id in ratings) null else turn.feedback
+
+    /**
+     * Thumbs up or down on one of Embel's replies; the same thumb again clears it. Shown at once,
+     * and put back as it was when it could not be saved.
+     */
+    fun rate(turn: Turn, thumb: String) {
+        val api = api ?: return
+        val projectId = projectId ?: return
+        val previous = rating(turn)
+        val next = if (previous == thumb) null else thumb
+        ratings[turn.id] = next ?: ""
+        feedbackError = null
+        scope.launch {
+            try {
+                api.rateReply(projectId, turn.id, next)
+            } catch (error: CancellationException) {
+                ratings[turn.id] = previous ?: ""
+                throw error
+            } catch (_: Exception) {
+                ratings[turn.id] = previous ?: ""
+                feedbackError = "Your feedback couldn’t be saved. Try again."
+            }
+        }
+    }
+
+    /**
+     * Try again: asks Embel the open question again, as a new turn, for its credits like the first
+     * ask. The earlier reply stays in the conversation.
+     */
+    fun retry(turn: Turn) = act { api, projectId ->
+        val revision = conversation?.revision ?: return@act
+        conversation = api.retry(projectId, turn.id, revision)
+    }
+
+    /** Whether Try again is offered under a turn: the open turn, once Embel finished it, before the interview is complete. */
+    fun canRetry(turn: Turn): Boolean {
+        val conversation = conversation ?: return false
+        if (conversation.stage == "complete" || conversation.open?.turnId != turn.id) return false
+        return turn.status == Turn.Status.Answered || turn.status == Turn.Status.Failed
+    }
+
+    /** A newer reading of the conversation: notes which replies arrived in it. */
+    private fun received(next: BrandConversation) {
+        val waiting = conversation?.items.orEmpty()
+            .filterIsInstance<com.embel.android.data.ConversationItem.TurnItem>()
+            .filter { it.turn.status != Turn.Status.Answered }
+            .map { it.turn.id }
+            .toSet()
+        for (item in next.items.filterIsInstance<com.embel.android.data.ConversationItem.TurnItem>()) {
+            if (item.turn.status == Turn.Status.Answered && item.turn.id in waiting && item.turn.id !in arrived) arrived.add(item.turn.id)
+            // A rating read from the server is the truth again.
+            if (ratings[item.turn.id] == (item.turn.feedback ?: "")) ratings.remove(item.turn.id)
+        }
+        conversation = next
     }
 
     fun toggle(optionId: String) {
@@ -237,12 +303,12 @@ class BrandConversationModel private constructor(
                 OpenTurn.Next.Wait -> {
                     // Read every few seconds while Embel works, as the website does.
                     delay(3_000)
-                    conversation = api.conversation(projectId)
+                    received(api.conversation(projectId))
                 }
                 OpenTurn.Next.Advance -> {
                     val revision = conversation?.revision ?: return
                     if (!advanced.add(open.turnId)) return
-                    conversation = api.advance(projectId, open.turnId, revision)
+                    received(api.advance(projectId, open.turnId, revision))
                 }
                 OpenTurn.Next.Ask -> {
                     if (!mayAsk || !asked.add(open.turnId)) return
