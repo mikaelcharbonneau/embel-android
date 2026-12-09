@@ -1,5 +1,7 @@
 package com.embel.android.ui.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +30,11 @@ object Palette {
     val neutral400 = Color(0xFF8A8985)
     val neutral500 = Color(0xFF85847F)
     val neutral600 = Color(0xFF696965)
+    val neutral700 = Color(0xFF52524E)
     val neutral800 = Color(0xFF3A3A37)
     val neutral900 = Color(0xFF191919)
     val red50 = Color(0xFFFAEEEE)
+    val red100 = Color(0xFFF2DADA)
     val red700 = Color(0xFFA42A2A)
 
     // Semantic
@@ -38,7 +42,11 @@ object Palette {
     val bgPaper = neutral0
     val bgSunken = neutral100
     val bgSelected = neutral100
+
+    /** A pressed control: one step past the web app's hover (`--color-bg-pressed`). */
+    val bgPressed = neutral200
     val bgDangerSoft = red50
+    val bgDangerSoftPressed = red100
     val text = neutral900
     val textMuted = neutral600
     val textDisabled = neutral500
@@ -49,7 +57,41 @@ object Palette {
     val borderSelected = neutral900
     val accent = neutral900
     val accentHover = neutral800
+    val accentPressed = neutral700
     val onAccent = neutral0
+}
+
+/**
+ * Motion, from the spec shared with the web and iPhone apps (`docs/motion.md` in the web app's
+ * repository). Only alpha and position move; entrances ease out and exits are a little quicker; a
+ * pressed control changes colour at once and does not shrink. Compose animations start from the
+ * current value, so each of these can be interrupted. What a finger drags (the back swipe) follows
+ * the finger instead.
+ */
+object Motion {
+    /** `--duration-fast`: colour changes, and every fade when animations are reduced. */
+    const val fast = 120
+
+    /** `--menu-duration`: what closes. */
+    const val leave = 150
+
+    /** `--duration-base`: content entering. */
+    const val base = 200
+
+    /** `--duration-slow`: sheets, drawers and finished results. */
+    const val slow = 300
+
+    /** `--ease-out`: entrances and exits. */
+    val easeOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+    /** `--ease-drawer`: a panel sliding in or out without a finger on it. */
+    val easeDrawer = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+
+    /** Content entering: `--ease-out` over `--duration-base`. */
+    fun <T> enter() = tween<T>(base, easing = easeOut)
+
+    /** Content leaving: `--ease-out` over `--menu-duration`. */
+    fun <T> exit() = tween<T>(leave, easing = easeOut)
 }
 
 /** Spacing (`--space-*`). */
