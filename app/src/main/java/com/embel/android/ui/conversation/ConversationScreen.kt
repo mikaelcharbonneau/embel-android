@@ -228,7 +228,8 @@ private fun Chat(model: BrandConversationModel, brandNames: Map<String, String>,
             }
             item { Spacer(Modifier.size(Space.s3)) }
         }
-        AnimatedVisibility(
+        // Qualified so the outer Column's ColumnScope overload isn't picked inside this Box.
+        androidx.compose.animation.AnimatedVisibility(
             visible = away && model.phase == BrandConversationModel.Phase.Ready,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Space.s3),
         ) {
