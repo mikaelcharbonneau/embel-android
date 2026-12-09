@@ -51,7 +51,7 @@ data class CreditSummary(
     val planName: String get() = planId.replaceFirstChar { it.uppercase() }
 
     /** "120 credits left this month". */
-    val creditsLine: String get() = if (balance == 1) "1 credit left this month" else "$balance credits left this month"
+    val creditsLine: String get() = "${Wording.counted(balance, "credit", "credits")} left this month"
 }
 
 object Timestamps {

@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.embel.android.data.Brand
+import com.embel.android.data.Wording
 import com.embel.android.ui.Embel
 import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.ConfirmDialog
@@ -110,7 +111,7 @@ fun ProjectsScreen(shell: ShellModel, menuButton: @Composable () -> Unit, showsN
         }
         lifecycle.notice?.takeIf { it.deleted }?.let { notice ->
             ProjectNoticeBar(
-                "“${notice.name}” moved to Deleted projects.",
+                "“${Wording.shortened(notice.name)}” moved to Deleted projects.",
                 "View deleted projects",
                 onAction = {
                     lifecycle.notice = null
@@ -197,7 +198,7 @@ fun ProjectsScreen(shell: ShellModel, menuButton: @Composable () -> Unit, showsN
     }
     confirmingDelete?.let { brand ->
         ConfirmDialog(
-            title = "Delete “${brand.name}”?",
+            title = "Delete “${Wording.shortened(brand.name)}”?",
             message = "You can restore it from Deleted projects. Work already started may still finish and use credits.",
             action = "Delete project",
             onConfirm = { delete(brand) },

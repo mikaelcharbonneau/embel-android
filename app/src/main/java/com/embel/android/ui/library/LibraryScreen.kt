@@ -236,6 +236,8 @@ private fun Content(
                         brand.name,
                         style = Type.titleMedium,
                         color = Palette.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = Space.s5).semantics { heading() },
                     )
                 }

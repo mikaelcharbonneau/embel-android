@@ -19,6 +19,7 @@ import com.embel.android.data.StyleRuleHeading
 import com.embel.android.data.StyleRuleLevel
 import com.embel.android.data.StyleStatus
 import com.embel.android.data.WebApiError
+import com.embel.android.data.Wording
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -487,7 +488,7 @@ class StyleStudioModel private constructor(
             notice = if (code == "style_full") {
                 "A moodboard holds up to ${StyleLimits.MAX_IMAGES} images. Remove one to add another."
             } else {
-                "“${picture.label}” couldn’t be added. Try another picture."
+                "“${Wording.shortened(picture.label)}” couldn’t be added. Try another picture."
             }
         } else {
             stop(error)

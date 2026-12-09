@@ -62,6 +62,7 @@ import com.embel.android.data.EmbelWebApi
 import com.embel.android.data.StyleChanges
 import com.embel.android.data.StyleLimits
 import com.embel.android.data.StyleStatus
+import com.embel.android.data.Wording
 import com.embel.android.ui.Embel
 import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.ConfirmDialog
@@ -124,7 +125,7 @@ class StylesModel {
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            problem = "“${style.name}” couldn’t be renamed. Try again."
+            problem = "“${Wording.shortened(style.name)}” couldn’t be renamed. Try again."
         }
         reload()
     }
@@ -136,7 +137,7 @@ class StylesModel {
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            problem = "“${style.name}” couldn’t be duplicated. Try again."
+            problem = "“${Wording.shortened(style.name)}” couldn’t be duplicated. Try again."
         }
         reload()
     }
@@ -149,7 +150,7 @@ class StylesModel {
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            problem = "“${style.name}” couldn’t be deleted. Try again."
+            problem = "“${Wording.shortened(style.name)}” couldn’t be deleted. Try again."
         }
         reload()
     }
@@ -265,7 +266,7 @@ fun StylesScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
     }
     deleting?.let { style ->
         ConfirmDialog(
-            title = "Delete “${style.name}”?",
+            title = "Delete “${Wording.shortened(style.name)}”?",
             message = null,
             action = "Delete style",
             onConfirm = { scope.launch { model.delete(style) } },

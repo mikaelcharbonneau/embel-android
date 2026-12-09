@@ -39,6 +39,7 @@ import com.embel.android.data.BrandCursor
 import com.embel.android.data.DeletedProject
 import com.embel.android.data.DeletionState
 import com.embel.android.data.EmbelWebApi
+import com.embel.android.data.Wording
 import com.embel.android.ui.Embel
 import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
@@ -236,7 +237,7 @@ fun DeletedProjectsScreen(shell: ShellModel, onBack: () -> Unit) {
                         lifecycle.notice?.let { notice ->
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 ProjectNoticeBar(
-                                    "“${notice.name}” restored.",
+                                    "“${Wording.shortened(notice.name)}” restored.",
                                     "Open project",
                                     onAction = {
                                         lifecycle.notice = null

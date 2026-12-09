@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.embel.android.R
+import com.embel.android.data.Wording
 import com.embel.android.ui.Account
 import com.embel.android.ui.AppModel
 import com.embel.android.ui.components.IconAction
@@ -172,7 +173,7 @@ fun Sidebar(
             if (!collapsed) {
                 shell.credits?.let { credits ->
                     Text(
-                        "${if (credits.balance == 1) "1 credit left" else "${credits.balance} credits left"} · ${credits.planName} plan",
+                        "${Wording.counted(credits.balance, "credit", "credits")} left · ${credits.planName} plan",
                         style = Type.small,
                         color = Palette.textMuted,
                         modifier = Modifier

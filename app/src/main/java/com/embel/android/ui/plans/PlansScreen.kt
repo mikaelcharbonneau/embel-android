@@ -54,6 +54,7 @@ import com.embel.android.data.BillingSummary
 import com.embel.android.data.GooglePurchaseFailure
 import com.embel.android.data.PlayProducts
 import com.embel.android.data.Purchases
+import com.embel.android.data.Wording
 import com.embel.android.data.WorkspaceSummary
 import com.embel.android.ui.AppModel
 import com.embel.android.ui.Embel
@@ -315,7 +316,7 @@ private fun CurrentPlan(billing: BillingSummary) {
     val left = maxOf(0, billing.balance)
     Column(verticalArrangement = Arrangement.spacedBy(Space.s1)) {
         Text("${billing.planName} plan", style = Type.titleMedium, color = Palette.text, modifier = Modifier.semantics { heading() })
-        Text(if (monthly != null) "$left of $monthly credits left" else "$left credits left", style = Type.body, color = Palette.text)
+        Text(if (monthly != null) "$left of ${Wording.counted(monthly, "credit", "credits")} left" else "${Wording.counted(left, "credit", "credits")} left", style = Type.body, color = Palette.text)
         Text(renewal(billing), style = Type.small, color = Palette.textMuted)
     }
 }

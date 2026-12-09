@@ -33,6 +33,7 @@ import com.embel.android.data.EmbelWebApi
 import com.embel.android.data.InviteLink
 import com.embel.android.data.TransferCandidate
 import com.embel.android.data.WebApiError
+import com.embel.android.data.Wording
 import com.embel.android.data.WorkspaceList
 import com.embel.android.data.WorkspaceMember
 import com.embel.android.data.WorkspaceMembers
@@ -506,12 +507,12 @@ fun WorkspaceSettings(account: Account, shell: ShellModel) {
     confirm?.let { item ->
         ConfirmDialog(
             title = when (item) {
-                is Confirm.Remove -> "Remove ${item.member.label}?"
+                is Confirm.Remove -> "Remove ${Wording.shortened(item.member.label)}?"
                 Confirm.Leave -> "Leave this workspace?"
                 Confirm.NewLink -> "Make a new invite link?"
                 is Confirm.TurnOffLink -> "Turn off the invite link?"
-                is Confirm.Transfer -> "Make ${item.candidate.label} the owner?"
-                Confirm.Delete -> "Delete ${current?.name ?: "this workspace"}?"
+                is Confirm.Transfer -> "Make ${Wording.shortened(item.candidate.label)} the owner?"
+                Confirm.Delete -> "Delete ${current?.name?.let { Wording.shortened(it) } ?: "this workspace"}?"
             },
             message = when (item) {
                 is Confirm.Remove -> "They lose access to this workspace’s brands and credits right away. Brands and files they made stay in the workspace."
