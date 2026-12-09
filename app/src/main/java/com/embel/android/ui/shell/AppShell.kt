@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
@@ -161,8 +162,12 @@ private fun ShellModel.leavePage() {
     }
 }
 
-/** A page's move starts fast and settles gently, as the website's `--ease-out` does. */
-private val PageEase = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+/**
+ * How a page's move runs when nothing holds it (a button, or a swipe let go): fast at first, then
+ * settling gently, as the website's `--ease-out` does. The parts of the move themselves are
+ * linear, so that under a finger the page is exactly as far along as the finger is.
+ */
+private val PageMove = tween<Float>(250, easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f))
 
 /**
  * A phone's pages. The Menu, Settings and a brand follow the system's back swipe: while the finger
@@ -190,7 +195,7 @@ private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDel
     val pages = remember { SeekableTransitionState(page) }
     val transition = rememberTransition(pages, label = "page")
     val scope = rememberCoroutineScope()
-    LaunchedEffect(page) { pages.animateTo(page) }
+    LaunchedEffect(page) { pages.animateTo(page, animationSpec = PageMove) }
     // Declared before the pages, so a page's own Back (a picture open in Library, say) comes first.
     PredictiveBackHandler(enabled = page != PhonePage.Tabs) { swipe ->
         val behind = shell.pageBehind
@@ -200,7 +205,7 @@ private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDel
             shell.leavePage()
         } catch (cancelled: CancellationException) {
             // The swipe was taken back: the page returns from where it was.
-            scope.launch { pages.animateTo(page) }
+            scope.launch { pages.animateTo(page, animationSpec = PageMove) }
             throw cancelled
         }
     }
@@ -210,12 +215,14 @@ private fun PhoneShell(app: AppModel, account: Account, shell: ShellModel, onDel
         transitionSpec = {
             val change = if (targetState > initialState) {
                 // Opening: the new page fades in, rising a little, over the page before, which stays put.
-                (fadeIn(tween(200)) + slideInVertically(tween(250, easing = PageEase)) { it / 16 }) togetherWith
+                (fadeIn(tween(150, easing = LinearEasing)) + slideInVertically(tween(250, easing = LinearEasing)) { it / 16 }) togetherWith
                     ExitTransition.KeepUntilTransitionsFinished
             } else {
-                // Leaving: the page shrinks away and fades, showing the page behind where it always was.
+                // Leaving: the page shrinks, showing the page behind where it always was, and fades only
+                // over the last part of the way, so it stays readable while a finger holds it.
                 EnterTransition.None togetherWith
-                    (scaleOut(tween(250, easing = PageEase), targetScale = 0.9f) + fadeOut(tween(250, easing = PageEase)))
+                    (scaleOut(tween(250, easing = LinearEasing), targetScale = 0.9f) +
+                        fadeOut(tween(100, delayMillis = 150, easing = LinearEasing)))
             }
             // Later pages are above earlier ones, whichever way the move goes.
             change.apply { targetContentZIndex = targetState.ordinal.toFloat() }
