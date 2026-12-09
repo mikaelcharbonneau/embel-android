@@ -341,6 +341,7 @@ fun WorkspaceSettings(account: Account, shell: ShellModel) {
                         }
                         renewal(plan)?.let { SettingsNote(it) }
                         if (!isOwner) SettingsNote("Only the workspace owner can change the plan.")
+                        EmbelButton("See plans", onClick = shell::openPlans, variant = ButtonVariant.Secondary, fill = false)
                     } else {
                         Spinner("Loading the plan")
                     }

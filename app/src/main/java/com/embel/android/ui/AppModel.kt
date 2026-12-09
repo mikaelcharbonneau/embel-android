@@ -3,11 +3,13 @@ package com.embel.android.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.embel.android.data.AccountState
 import com.embel.android.data.AppConfiguration
 import com.embel.android.data.EmbelBackend
+import com.embel.android.data.Purchases
 import com.embel.android.data.WebApiError
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -21,7 +23,7 @@ object Embel {
 data class Account(val email: String)
 
 /** Who is signed in, and what the sign-in screen may offer. */
-class AppModel : ViewModel() {
+class AppModel(application: Application) : AndroidViewModel(application) {
     sealed interface Phase {
         data object Starting : Phase
         data object NotConfigured : Phase
@@ -31,6 +33,12 @@ class AppModel : ViewModel() {
 
     var phase: Phase by mutableStateOf(Phase.Starting)
         private set
+
+    /**
+     * Plans bought through Google Play. It works while someone is signed in, so a purchase that
+     * didn't reach Embel last time is sent again even when Plans is closed.
+     */
+    val purchases = Purchases(application)
 
     /** Whether to offer Continue with Google: only when it is switched on in Supabase. */
     var googleEnabled by mutableStateOf(false)
@@ -68,6 +76,7 @@ class AppModel : ViewModel() {
                     // Keep the screen there is while the session is being read or refreshed.
                     AccountState.Starting -> phase
                 }
+                if (phase is Phase.SignedIn) purchases.start(backend.webApi) else purchases.stop()
             }
         }
     }
@@ -101,5 +110,9 @@ class AppModel : ViewModel() {
             // The login no longer exists: an earlier try already deleted it.
             backend.signOut()
         }
+    }
+
+    override fun onCleared() {
+        purchases.close()
     }
 }

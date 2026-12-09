@@ -43,8 +43,25 @@ Layouts follow Android's window sizes:
 Opening or closing a foldable switches layout and keeps the brand that is open.
 
 Not here yet (also missing on iPhone; see the web app for these): the Name step and everything
-after it, creating an account, password reset, renaming or deleting projects, and buying a plan
-(planned with Google Play Billing, at the web's prices).
+after it, creating an account, password reset, and renaming or deleting projects.
+
+## Plans and Google Play Billing
+
+The credits (Menu, sidebar) and Settings → Workspace → See plans open **Plans**: Free, Pro and Studio
+as on the website, bought through Google Play Billing at the website's prices (Pro $7.99, Studio
+$27.99 a month). The code is `data/Purchases.kt` and `ui/plans/PlansScreen.kt`.
+
+- Products: subscriptions `embel_pro` and `embel_studio`, each with one auto-renewing base plan
+  `monthly`. The purchase carries the workspace's id as its obfuscated account id.
+- Each purchase goes to the web app, `POST /api/billing/google/purchases` with `X-Embel-Workspace` and
+  `{ productId, purchaseToken }`, which checks it with Google and answers the workspace's billing. The
+  app acknowledges the purchase only after that answer, so Google refunds a purchase Embel never
+  confirms (after 3 days), and one that couldn't reach Embel is sent again at the next launch.
+- Only the workspace's owner buys. A workspace that pays on the website (Stripe) or through Apple
+  changes its plan there. Moving up (Pro to Studio) starts at once; moving down starts at the renewal.
+- **The server side is not built yet**: until it is, a purchase answers 404 and Google refunds it.
+  Buying also needs the app created in Play Console with those two subscriptions, and a build from
+  Play (internal testing) with a license tester account.
 
 ## How it reaches Embel
 

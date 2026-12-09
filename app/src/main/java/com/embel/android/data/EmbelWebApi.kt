@@ -355,6 +355,51 @@ class EmbelWebApi(
 
     suspend fun usage(): RecordedUsage = decode(send(HttpMethod.Get, "/api/usage"))
 
+    // Google Play Billing
+
+    /**
+     * Sends a Google Play subscription purchase to the server, which checks it with Google and gives
+     * the workspace its plan. Throws [GooglePurchaseFailure], whose `definite` says whether the
+     * server answered for good or the purchase should be sent again later.
+     */
+    suspend fun recordGooglePurchase(productId: String, purchaseToken: String, workspaceId: String): BillingSummary {
+        val response = try {
+            authorized { token, userId ->
+                Http.client.request("$baseUrl/api/billing/google/purchases") {
+                    method = HttpMethod.Post
+                    timeout { requestTimeoutMillis = 30_000 }
+                    header("Authorization", "Bearer $token")
+                    header("X-Embel-Account", userId)
+                    header("X-Embel-Workspace", workspaceId.lowercase())
+                    header("Accept", "application/json")
+                    contentType(ContentType.Application.Json)
+                    setBody(buildJsonObject {
+                        put("productId", productId)
+                        put("purchaseToken", purchaseToken)
+                    }.toString())
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: WebApiError.SignedOut) {
+            throw GooglePurchaseFailure(401, null)
+        } catch (_: Exception) {
+            throw GooglePurchaseFailure(null, null)
+        }
+        val text = runCatching { response.bodyAsText() }.getOrDefault("")
+        if (!response.status.isSuccess()) {
+            val code = runCatching {
+                ((Http.json.parseToJsonElement(text) as? JsonObject)?.get("error") as? JsonObject)?.string("code")
+            }.getOrNull()
+            throw GooglePurchaseFailure(response.status.value, code)
+        }
+        return try {
+            Http.json.decodeFromJsonElement<BillingAnswer>(Http.json.parseToJsonElement(text)).billing
+        } catch (_: Exception) {
+            throw GooglePurchaseFailure(null, null)
+        }
+    }
+
     private fun kotlinx.serialization.json.JsonObjectBuilder.placement(place: StylePlacement) {
         put("x", place.x)
         put("y", place.y)
@@ -482,6 +527,37 @@ sealed class WebApiError(val text: String) : Exception(text) {
         /** The message for any failure, for showing on screen. */
         fun messageFor(error: Throwable): String = (error as? WebApiError ?: Offline).text
     }
+}
+
+/** Why a Google Play purchase didn't reach the workspace. */
+class GooglePurchaseFailure(
+    /** The server's HTTP status, or null when no answer arrived or Google Play itself failed. */
+    val status: Int?,
+    val code: String?,
+) : Exception(code ?: "google_purchase_failed") {
+    /**
+     * The server answered for good (a 4xx other than sign-in and rate limits): sending the same
+     * purchase again won't change the answer. Otherwise it is sent again later.
+     */
+    val definite: Boolean
+        get() = status != null && status in 400..499 && status !in setOf(401, 408, 429)
+
+    val text: String
+        get() = when (code) {
+            "workspace_owner_required" -> "Only the workspace owner can change the plan."
+            "billing_active_stripe" -> "This workspace already pays for its plan on the Embel website. Manage it there."
+            "billing_active_apple" -> "This workspace pays for its plan through Apple. Change or cancel it on the iPhone or iPad that bought it."
+            "google_other_workspace" -> "Your Google account already pays for another Embel workspace. Change or cancel that plan in Google Play."
+            "google_other_account" -> "This plan was bought with another Google account. Switch to that account in Google Play to change the plan."
+            "billing_unavailable" -> "Google Play isn’t available on this device right now, so plans can’t be bought here."
+            "product_unavailable" -> "This plan can’t be bought from Google Play right now. Try again later."
+            "purchase_failed" -> "The purchase didn’t go through. Nothing was charged. Try again."
+            else -> when {
+                status == 401 -> "Your session ended. Sign in again; your purchase is added to Embel after that."
+                definite -> "Embel couldn’t confirm this purchase with Google Play. You won’t be charged: Google refunds a purchase that isn’t confirmed within 3 days."
+                else -> "Google Play took the payment, but Embel couldn’t record it yet. Embel tries again the next time it opens; you can also tap Restore purchases."
+            }
+        }
 }
 
 fun sha256(data: ByteArray): String =

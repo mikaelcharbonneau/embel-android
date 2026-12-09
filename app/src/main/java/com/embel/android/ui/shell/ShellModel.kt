@@ -46,6 +46,8 @@ class ShellModel : ViewModel() {
     var settingsOpen by mutableStateOf(false)
     /** The Settings category to show: Account, Workspace or Usage. */
     var settingsCategory by mutableStateOf(SettingsCategory.Account)
+    /** Plans, open over everything. */
+    var plansOpen by mutableStateOf(false)
 
     /** The Styles page's styles, kept while the person moves between sections. */
     val styles = StylesModel()
@@ -92,6 +94,11 @@ class ShellModel : ViewModel() {
     fun openSettings(category: SettingsCategory = SettingsCategory.Account) {
         settingsCategory = category
         settingsOpen = true
+    }
+
+    /** Opens Plans, from the credits or from Settings, as on the website. */
+    fun openPlans() {
+        plansOpen = true
     }
 
     /** Opens Create a custom style for a new style. */
