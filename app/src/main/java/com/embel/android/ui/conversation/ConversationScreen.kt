@@ -403,8 +403,10 @@ private fun PinnedOptions(model: BrandConversationModel, conversation: BrandConv
     if (turn.chosenOptionIds != null) return
     val reply = turn.reply ?: return
     if (reply.options.isEmpty()) return
+    val arrival = rememberArrival(turn.id in model.arrived, turn.id)
     Column(
         modifier
+            .arriving(arrival)
             .verticalScroll(rememberScrollState())
             .semantics { contentDescription = reply.question ?: "Options" },
         verticalArrangement = Arrangement.spacedBy(Space.s2),
