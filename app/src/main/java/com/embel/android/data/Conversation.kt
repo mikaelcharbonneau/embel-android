@@ -120,6 +120,12 @@ data class Turn(
     val reply: GuidedReply?,
     /** The options the person chose under this turn, once they answered it. */
     val chosenOptionIds: List<String>?,
+    /** Embel's thoughts on this turn (summaries of its reasoning), live while it works. */
+    val thoughts: List<ThoughtPart> = emptyList(),
+    /** How long Embel thought, once its work finished. */
+    val thoughtSeconds: Int? = null,
+    /** This person's rating of the reply: "up", "down" or null. */
+    val feedback: String? = null,
 ) {
     enum class Status { NotStarted, Working, Failed, Answered }
 
@@ -136,8 +142,26 @@ data class Turn(
             },
             reply = (obj["reply"] as? JsonObject)?.let(GuidedReply::from),
             chosenOptionIds = (obj["chosenOptionIds"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+            // Absent from older servers.
+            thoughts = (obj["thoughts"] as? JsonArray)?.mapNotNull { part ->
+                val item = part as? JsonObject ?: return@mapNotNull null
+                ThoughtPart(title = item.string("title"), text = item.string("text") ?: "")
+            } ?: emptyList(),
+            thoughtSeconds = obj.int("thoughtSeconds"),
+            feedback = obj.string("feedback")?.takeIf { it == "up" || it == "down" },
         )
     }
+}
+
+/** One of Embel's thoughts: an optional heading ("Comparing brands") and its text. Model text, shown as plain text. */
+data class ThoughtPart(val title: String?, val text: String)
+
+/** "Thought for 12 seconds", "Thought for 2 minutes", as on the web. */
+fun thoughtDurationLabel(seconds: Int?): String {
+    if (seconds == null) return "Thought"
+    if (seconds < 60) return "Thought for $seconds second${if (seconds == 1) "" else "s"}"
+    val minutes = Math.round(seconds / 60.0).toInt()
+    return "Thought for $minutes minute${if (minutes == 1) "" else "s"}"
 }
 
 /** Embel's reply in the brand conversation (`guidedReplySchema` in the web app). */
