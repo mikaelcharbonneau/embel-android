@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -67,6 +66,7 @@ import com.embel.android.ui.components.EmbelGroupDivider
 import com.embel.android.ui.components.EmbelGroupRow
 import com.embel.android.ui.components.IconAction
 import com.embel.android.ui.components.PageTitle
+import com.embel.android.ui.components.PlaceholderText
 import com.embel.android.ui.components.Working
 import com.embel.android.ui.shell.ShellModel
 import com.embel.android.ui.theme.EmbelShapes
@@ -164,6 +164,30 @@ fun SettingsSection(title: String, hint: String? = null, content: @Composable Co
             if (hint != null) Text(hint, style = Type.small, color = Palette.textMuted)
         }
         content()
+    }
+}
+
+/**
+ * The profile form's shape while the profile is read: the four fields at their real heights, drawn as grey bars, so
+ * Sign out and Your data under it stay where they are when the profile arrives.
+ */
+@Composable
+private fun ProfileLoading() {
+    Column(
+        Modifier.clearAndSetSemantics { contentDescription = "Loading your profile" },
+        verticalArrangement = Arrangement.spacedBy(Space.s3),
+    ) {
+        // Name, then Email (a line of text, not a control), then Time zone and Dates.
+        listOf(true, false, true, true).forEach { control ->
+            Column(verticalArrangement = Arrangement.spacedBy(if (control) Space.s2 else Space.s1)) {
+                PlaceholderText("Time zone", Type.label)
+                if (control) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = Size.control).background(Palette.bgSunken, EmbelShapes.control))
+                } else {
+                    PlaceholderText("name@example.com", Type.body)
+                }
+            }
+        }
     }
 }
 
@@ -344,9 +368,7 @@ private fun AccountSettings(app: AppModel, account: Account, onDeleteAccount: ()
                     EmbelErrorMessage("Your profile couldn’t be loaded. Check your connection and try again.")
                     EmbelButton("Try again", onClick = { loads += 1 }, variant = ButtonVariant.Secondary, fill = false)
                 }
-                profile == null -> Box(Modifier.semantics { contentDescription = "Loading your profile" }) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.textMuted)
-                }
+                profile == null -> ProfileLoading()
                 else -> {
                     EmbelField(
                         label = "Name",

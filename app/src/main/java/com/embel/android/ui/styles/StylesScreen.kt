@@ -80,6 +80,11 @@ import com.embel.android.ui.theme.Type
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import android.content.Context
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.embel.android.ui.components.PlaceholderText
 
 /** The workspace's custom styles, as the Styles page lists them. */
 class StylesModel {
@@ -165,8 +170,16 @@ fun StylesScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
     var newName by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<CustomStyleSummary?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    // How many styles this device last saw here. While the list loads, that many placeholder cards hold their
+    // place, so the card that creates a style does not move from under a finger when the styles arrive.
+    val context = LocalContext.current
+    val layoutMemory = remember { context.getSharedPreferences("embel-layout", Context.MODE_PRIVATE) }
+    val lastCount = remember { layoutMemory.getInt("styles.count", 0) }
 
     LaunchedEffect(Unit) { model.reload() }
+    LaunchedEffect(model.status, model.styles.size) {
+        if (model.status == StylesModel.Status.Loaded) layoutMemory.edit().putInt("styles.count", model.styles.size).apply()
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.bgCanvas)) {
         val minimum = if (maxWidth >= 600.dp) 240.dp else 160.dp
@@ -218,6 +231,9 @@ fun StylesScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
                             onDuplicate = { scope.launch { model.duplicate(style) } },
                             onDelete = { deleting = style },
                         )
+                    }
+                    if (model.status == StylesModel.Status.Loading && model.styles.isEmpty()) {
+                        items(minOf(lastCount, 12), key = { "loading-$it" }) { LoadingStyleCard() }
                     }
                     item(key = "placeholder") { PlaceholderStyleCard() }
                     item(key = "create") { CreateStyleCard(onClick = shell::createStyle) }
@@ -368,6 +384,20 @@ private fun PlaceholderStyleCard() {
     ) {
         Text("Style name", style = Type.label, color = Palette.text)
         Text("A short description of the style goes here.", style = Type.small, color = Palette.textMuted, maxLines = 2)
+    }
+}
+
+/** A style that is still being read: a card of the same size, its two lines drawn as grey bars. */
+@Composable
+private fun LoadingStyleCard() {
+    CardShell(
+        modifier = Modifier.clearAndSetSemantics {},
+        media = { Box(Modifier.fillMaxSize().background(Palette.bgSunken)) },
+        // A style's card has its options button here; the same room keeps the two cards one height.
+        trailing = { Spacer(Modifier.size(Size.control)) },
+    ) {
+        PlaceholderText("Style name", Type.label)
+        PlaceholderText("Custom style", Type.small)
     }
 }
 
