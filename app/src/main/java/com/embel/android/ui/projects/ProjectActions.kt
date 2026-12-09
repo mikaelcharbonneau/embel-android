@@ -35,6 +35,7 @@ import com.embel.android.data.EmbelWebApi
 import com.embel.android.data.ProjectChangeFailure
 import com.embel.android.data.ProjectLifecycle
 import com.embel.android.data.WebApiError
+import com.embel.android.data.Wording
 import com.embel.android.ui.components.EmbelErrorMessage
 import com.embel.android.ui.components.EmbelField
 import com.embel.android.ui.components.Haptic
@@ -178,7 +179,7 @@ fun ProjectFailureDialog(model: ProjectLifecycleModel, refresh: () -> Unit) {
         shape = EmbelShapes.card,
         title = {
             Text(
-                if (failure.deleting) "“${failure.name}” wasn’t deleted" else "“${failure.name}” wasn’t restored",
+                Wording.shortened(failure.name).let { if (failure.deleting) "“$it” wasn’t deleted" else "“$it” wasn’t restored" },
                 style = Type.titleSmall,
                 color = Palette.text,
             )
