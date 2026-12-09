@@ -14,7 +14,9 @@ import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -201,6 +203,171 @@ class EmbelWebApi(
         send(HttpMethod.Post, "/api/account/deletion", buildJsonObject { put("confirmEmail", confirmEmail) }, timeoutMillis = 300_000)
     }
 
+    // Custom styles (the routes the website's Styles page uses; docs/custom-styles.md there)
+
+    /** The workspace's styles, most recently changed first. */
+    suspend fun styles(): List<CustomStyleSummary> =
+        decode<StylesAnswer>(send(HttpMethod.Get, "/api/styles")).styles
+
+    suspend fun style(id: String): CustomStyleDetail =
+        decode(send(HttpMethod.Get, "/api/styles/${id.lowercase()}"))
+
+    /** Starts a draft with an id made here; the same id again returns the same style. */
+    suspend fun createStyle(id: String): CustomStyleDetail =
+        decode(send(HttpMethod.Post, "/api/styles", buildJsonObject { put("id", id) }))
+
+    /** One autosave. 409 `style_changed` when the style changed since the revision it names. */
+    suspend fun saveStyle(id: String, changes: StyleChanges): CustomStyleDetail =
+        decode(send(HttpMethod.Patch, "/api/styles/${id.lowercase()}", changes.toJson()))
+
+    suspend fun deleteStyle(id: String) {
+        send(HttpMethod.Delete, "/api/styles/${id.lowercase()}")
+    }
+
+    suspend fun duplicateStyle(id: String, copyId: String): CustomStyleDetail =
+        decode(send(HttpMethod.Post, "/api/styles/${id.lowercase()}/duplicate", buildJsonObject { put("id", copyId) }))
+
+    suspend fun addStockItem(styleId: String, itemId: String, place: StylePlacement, token: String): CustomStyleDetail =
+        decode(send(HttpMethod.Post, "/api/styles/${styleId.lowercase()}/items/stock", buildJsonObject {
+            put("id", itemId)
+            placement(place)
+            put("token", token)
+        }))
+
+    suspend fun addLibraryItem(styleId: String, itemId: String, place: StylePlacement, assetVersionId: String): CustomStyleDetail =
+        decode(send(HttpMethod.Post, "/api/styles/${styleId.lowercase()}/items/library", buildJsonObject {
+            put("id", itemId)
+            placement(place)
+            put("assetVersionId", assetVersionId.lowercase())
+        }))
+
+    /** Adds a picture from the device: PNG, JPEG or WebP, at most 10 MB. */
+    suspend fun addUploadItem(
+        styleId: String, itemId: String, place: StylePlacement, data: ByteArray, mimeType: String, name: String,
+    ): CustomStyleDetail {
+        val query = "id=$itemId&x=${place.x}&y=${place.y}&w=${place.w}&z=${place.z}"
+        val response = authorized { token, userId ->
+            Http.client.request("$baseUrl/api/styles/${styleId.lowercase()}/items/upload?$query") {
+                method = HttpMethod.Post
+                timeout { requestTimeoutMillis = 60_000 }
+                header("Authorization", "Bearer $token")
+                header("X-Embel-Account", userId)
+                header("Accept", "application/json")
+                header("X-Embel-File-Name", name.encodeURLParameter())
+                contentType(ContentType.parse(mimeType))
+                setBody(data)
+            }
+        }
+        return decode(readJson(response))
+    }
+
+    /** Unsplash search through Embel's route, which keeps the access key on the server. */
+    suspend fun searchStock(query: String, orientation: String?, color: String?): StockSearchResult {
+        val parts = buildList {
+            add("query" to query)
+            add("perPage" to "30")
+            if (orientation != null) add("orientation" to orientation)
+            if (color != null) add("color" to color)
+        }
+        val encoded = parts.joinToString("&") { (name, value) -> "$name=${value.encodeURLParameter()}" }
+        return decode(send(HttpMethod.Get, "/api/stock/unsplash?$encoded"))
+    }
+
+    /** A stored board picture, from its private route (`/api/styles/{id}/items/{item}/image`). */
+    suspend fun styleImage(path: String): ByteArray = bytes(path, accept = "image/webp")
+
+    // Settings
+
+    suspend fun profile(): AccountProfile = decode<ProfileAnswer>(send(HttpMethod.Get, "/api/account/profile")).profile
+
+    /** Saves the profile; 409 when it changed elsewhere since [expectedRevision]. */
+    suspend fun saveProfile(values: AccountProfile.Values, expectedRevision: Int): AccountProfile =
+        decode<ProfileAnswer>(send(HttpMethod.Patch, "/api/account/profile", buildJsonObject {
+            put("expectedRevision", expectedRevision)
+            putJsonObject("values") {
+                put("fullName", values.fullName)
+                put("timeZone", values.timeZone)
+                put("dateFormat", values.dateFormat)
+            }
+        })).profile
+
+    /** A zip of everything the account holds, as the website's Download my data gives it. */
+    suspend fun exportData(): ByteArray {
+        val response = authorized { token, userId ->
+            Http.client.request("$baseUrl/api/account/export") {
+                method = HttpMethod.Post
+                timeout { requestTimeoutMillis = 120_000 }
+                header("Authorization", "Bearer $token")
+                header("X-Embel-Account", userId)
+                header("Accept", "application/zip")
+                contentType(ContentType.Application.Json)
+                setBody("{}")
+            }
+        }
+        if (!response.status.isSuccess()) readJson(response)
+        return response.bodyAsBytes()
+    }
+
+    suspend fun workspaces(): WorkspaceList = decode(send(HttpMethod.Get, "/api/workspaces"))
+
+    suspend fun createWorkspace(name: String): WorkspaceList =
+        decode(send(HttpMethod.Post, "/api/workspaces", buildJsonObject { put("name", name) }))
+
+    suspend fun renameWorkspace(id: String, name: String): WorkspaceList =
+        decode(send(HttpMethod.Patch, "/api/workspaces/${id.lowercase()}", buildJsonObject { put("name", name) }))
+
+    suspend fun deleteWorkspace(id: String): WorkspaceList =
+        decode(send(HttpMethod.Delete, "/api/workspaces/${id.lowercase()}", JsonObject(emptyMap()), timeoutMillis = 120_000))
+
+    /** Remembers the workspace the person switched to, for the app and the website alike. */
+    suspend fun switchWorkspace(id: String): WorkspaceList =
+        decode(send(HttpMethod.Put, "/api/workspaces/current", buildJsonObject { put("workspaceId", id.lowercase()) }))
+
+    suspend fun members(workspaceId: String): WorkspaceMembers =
+        decode(send(HttpMethod.Get, "/api/workspaces/${workspaceId.lowercase()}/members"))
+
+    /** Removes a member, or leaves the workspace when [userId] is the person's own. */
+    suspend fun removeMember(workspaceId: String, userId: String) {
+        send(HttpMethod.Delete, "/api/workspaces/${workspaceId.lowercase()}/members/${userId.lowercase()}")
+    }
+
+    suspend fun invite(email: String, workspaceId: String): InviteByEmailAnswer =
+        decode(send(HttpMethod.Post, "/api/workspaces/${workspaceId.lowercase()}/invitations", buildJsonObject { put("email", email) }))
+
+    /** Makes a new invite link (the old one stops working). */
+    suspend fun inviteLink(workspaceId: String): InviteLinkAnswer =
+        decode(send(HttpMethod.Post, "/api/workspaces/${workspaceId.lowercase()}/invitations/link", JsonObject(emptyMap())))
+
+    suspend fun revokeInvitation(invitationId: String, workspaceId: String) {
+        send(HttpMethod.Delete, "/api/workspaces/${workspaceId.lowercase()}/invitations/${invitationId.lowercase()}")
+    }
+
+    suspend fun transferCandidates(workspaceId: String): List<TransferCandidate> =
+        decode<CandidatesAnswer>(send(HttpMethod.Get, "/api/workspaces/${workspaceId.lowercase()}/transfer")).members
+
+    suspend fun transfer(workspaceId: String, newOwnerId: String) {
+        send(HttpMethod.Post, "/api/workspaces/${workspaceId.lowercase()}/transfer", buildJsonObject {
+            put("newOwnerId", newOwnerId.lowercase())
+        })
+    }
+
+    suspend fun billing(): BillingSummary = decode<BillingAnswer>(send(HttpMethod.Get, "/api/billing")).billing
+
+    suspend fun usage(): RecordedUsage = decode(send(HttpMethod.Get, "/api/usage"))
+
+    private fun kotlinx.serialization.json.JsonObjectBuilder.placement(place: StylePlacement) {
+        put("x", place.x)
+        put("y", place.y)
+        put("w", place.w)
+        put("z", place.z)
+    }
+
+    private inline fun <reified T> decode(element: JsonElement): T = try {
+        Http.json.decodeFromJsonElement<T>(element)
+    } catch (_: Exception) {
+        throw WebApiError.UnexpectedAnswer
+    }
+
     // Transport
 
     /** Sends a JSON request and returns its parsed answer. */
@@ -293,15 +460,24 @@ sealed class WebApiError(val text: String) : Exception(text) {
     data object Offline : WebApiError("Embel can’t be reached. Check your connection and try again.")
     data object UnexpectedAnswer : WebApiError("Embel sent an answer this app doesn’t understand yet. Update the app, or try again.")
 
+    /** The server's code, when it gave one the app keeps. */
+    val serverCode: String? get() = (this as? Refused)?.code
+
     companion object {
         fun from(status: Int, code: String?): WebApiError = when (status) {
             401 -> SignedOut
             402 -> OutOfCredits
-            409 -> Busy
+            // Conflicts that say what to do (a style's, a workspace's) keep their code; the rest mean busy.
+            409 -> if (code != null && (code in namedConflicts || code.startsWith("style_"))) Refused(code) else Busy
             429 -> if (code == "daily_limit") DailyLimit else TooManyRequests
             503 -> Unavailable
             else -> Refused(code)
         }
+
+        private val namedConflicts = setOf(
+            "workspace_full", "already_member", "owner_cannot_leave", "last_workspace", "workspace_limit",
+            "first_workspace", "workspace_unavailable", "transfer_owner_limit", "invitation_used",
+        )
 
         /** The message for any failure, for showing on screen. */
         fun messageFor(error: Throwable): String = (error as? WebApiError ?: Offline).text
@@ -321,3 +497,8 @@ private fun LibraryCursor.toJson(): String = buildJsonObject {
     put("format", format?.let(::JsonPrimitive) ?: JsonNull)
 }.toString()
 
+
+@Serializable private data class StylesAnswer(val styles: List<CustomStyleSummary>)
+@Serializable private data class ProfileAnswer(val profile: AccountProfile)
+@Serializable private data class CandidatesAnswer(val members: List<TransferCandidate>)
+@Serializable private data class BillingAnswer(val billing: BillingSummary)
