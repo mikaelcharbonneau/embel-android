@@ -15,9 +15,12 @@ data class AiModelOption(
     /** How many times a step's usual credits the model uses. */
     val creditMultiplier: Int,
 ) {
-    /** What the model is, and what it costs when that is more than a step's usual credits. */
+    /**
+     * What the model is, and what it costs when that is more than a step's usual credits. The cost's
+     * own spaces don't break, so large text moves all of it to the next line.
+     */
     val detail: String
-        get() = if (creditMultiplier > 1) "$description · $creditMultiplier× the credits" else description
+        get() = if (creditMultiplier > 1) "$description · $creditMultiplier×\u00A0the\u00A0credits" else description
 
     companion object {
         /** Embel's own choice of model. It is never sent with a request. */

@@ -28,7 +28,7 @@ class AiModelsTest {
     @Test
     fun saysWhatAModelCostsAboveTheUsual() {
         assertEquals(
-            listOf("OpenAI’s GPT models", "Balanced for most brands", "Most thoughtful · 2× the credits"),
+            listOf("OpenAI’s GPT models", "Balanced for most brands", "Most thoughtful · 2×\u00A0the\u00A0credits"),
             listed.map { it.detail },
         )
     }

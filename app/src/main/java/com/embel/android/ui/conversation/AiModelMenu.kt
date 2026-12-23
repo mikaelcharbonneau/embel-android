@@ -120,7 +120,8 @@ fun AiModelMenu(models: AiModelChoice, modifier: Modifier = Modifier) {
                         option.provider,
                         style = Type.small,
                         color = Palette.textMuted,
-                        modifier = Modifier.padding(horizontal = Space.s4, vertical = Space.s2),
+                        // The same side padding as the menu's own rows.
+                        modifier = Modifier.padding(horizontal = Space.s3, vertical = Space.s2),
                     )
                 }
                 val isChosen = option.id == chosen.id
