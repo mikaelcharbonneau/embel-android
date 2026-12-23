@@ -7,8 +7,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import java.net.URI
 
 /** A run the server accepted (`/api/projects/{id}/generations`). Its progress comes with the conversation. */
@@ -81,6 +84,16 @@ data class OpenTurn(
         Reply,
         /** Its run did not finish. */
         Failed,
+    }
+
+    /** What asks Embel for this turn. [model] is the AI model the person picked, or null for Embel's default. */
+    fun request(model: String?): JsonObject = buildJsonObject {
+        put("kind", kind)
+        put("idempotencyKey", idempotencyKey)
+        putJsonObject("input") {
+            put("expectedRevision", inputRevision)
+            if (model != null) put("model", model)
+        }
     }
 
     companion object {

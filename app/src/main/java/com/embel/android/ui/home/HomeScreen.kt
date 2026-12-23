@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.embel.android.data.AttachedPicture
 import com.embel.android.data.AttachmentLimits
+import com.embel.android.ui.Embel
 import com.embel.android.ui.components.AttachmentChips
 import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
@@ -59,6 +61,7 @@ fun HomeScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
     val attached = remember { mutableStateListOf<AttachedPicture>() }
     var choosing by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) { shell.aiModels.load(Embel.backend?.webApi) }
 
     fun send() {
         val trimmed = prompt.trim()
@@ -107,6 +110,7 @@ fun HomeScreen(shell: ShellModel, menuButton: @Composable () -> Unit) {
                     onSend = ::send,
                     onAttach = { choosing = true },
                     attachEnabled = AttachmentLimits.room(attached) > 0,
+                    models = shell.aiModels,
                     modifier = Modifier.widthIn(max = 640.dp),
                 ) {
                     AttachmentChips(attached) { picture -> attached.removeAll { it.id == picture.id } }

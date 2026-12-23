@@ -1,11 +1,13 @@
 package com.embel.android.ui.shell
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.embel.android.data.AttachedPicture
 import com.embel.android.data.Brand
@@ -15,6 +17,7 @@ import com.embel.android.data.CustomStyleSummary
 import com.embel.android.data.EmbelBackend
 import com.embel.android.data.Workspace
 import com.embel.android.ui.Embel
+import com.embel.android.ui.conversation.AiModelChoice
 import com.embel.android.ui.conversation.BrandConversationModel
 import com.embel.android.ui.library.LibraryModel
 import com.embel.android.ui.settings.SettingsCategory
@@ -27,7 +30,7 @@ import kotlinx.coroutines.launch
  * What the sections and the Menu share: the workspace's brands and its credits, each read once and
  * refreshed together, the section on screen, and the brand that is open.
  */
-class ShellModel : ViewModel() {
+class ShellModel(application: Application) : AndroidViewModel(application) {
     enum class Tab(val title: String) {
         Home("Home"), Projects("Projects"), Library("Library"), Styles("Styles"), Settings("Settings");
 
@@ -48,6 +51,9 @@ class ShellModel : ViewModel() {
     var settingsCategory by mutableStateOf(SettingsCategory.Account)
     /** Plans, open over everything. */
     var plansOpen by mutableStateOf(false)
+
+    /** The AI model that answers in the brand conversation, remembered on this device. */
+    val aiModels = AiModelChoice(application.getSharedPreferences("embel-ai-model", Context.MODE_PRIVATE))
 
     /** The Styles page's styles, kept while the person moves between sections. */
     val styles = StylesModel()
@@ -127,13 +133,13 @@ class ShellModel : ViewModel() {
         tab = Tab.Projects
         if (conversation?.projectIdOrNull == brand.id) return
         conversation?.stop()
-        conversation = BrandConversationModel.existing(brand.id, brand.name, backend?.webApi, viewModelScope)
+        conversation = BrandConversationModel.existing(brand.id, brand.name, backend?.webApi, aiModels, viewModelScope)
     }
 
     /** Saves a new brand from Home's prompt and opens its conversation, which starts competitor research. */
     fun start(prompt: String, attachments: List<AttachedPicture>) {
         conversation?.stop()
-        conversation = BrandConversationModel.started(prompt, attachments, backend?.webApi, viewModelScope)
+        conversation = BrandConversationModel.started(prompt, attachments, backend?.webApi, aiModels, viewModelScope)
     }
 
     /** Leaves the open brand; the lists are read again, so they know about a brand started here. */

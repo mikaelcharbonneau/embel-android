@@ -17,6 +17,10 @@ This app does what the iPhone app does, the same way, and nothing in the backend
 - **Brand conversation**: the brand's conversation with Embel, the open question's options right
   above the reply box (one tap for a single choice; tick, then Send for several), typed replies and
   questions, Library pictures attached to a reply, and "The brand so far".
+- **AI model**: Home's prompt box and the reply box offer the AI models the server lists
+  (`GET /api/models`): Embel's default, then Anthropic's Claude models, with what each costs when it
+  is more than a step's usual credits. The choice is remembered on the device and holds for every
+  brand. The menu is hidden while Embel's default is the only model.
 - **Library**: every file Embel made for your brands, in the web app's two views, grouped by brand
   and by the journey's sections, with filters and search. Open a file to see it at full size and
   save or share it. Every file is checked against its recorded hash before it is shown or shared.

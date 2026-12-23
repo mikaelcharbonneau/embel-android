@@ -35,6 +35,8 @@ class BrandConversationModel private constructor(
     val initialTitle: String,
     private var startFiles: List<AttachedPicture>,
     private val api: EmbelWebApi?,
+    /** Which AI model answers, read each time Embel is asked. */
+    val aiModels: AiModelChoice,
     parent: CoroutineScope,
     /** A brand started here asks for its competitor research by itself, as the website's Home does. */
     private var askWhenLoaded: Boolean,
@@ -320,8 +322,13 @@ class BrandConversationModel private constructor(
                     if (!mayAsk || !asked.add(open.turnId)) return
                     sending = true
                     try {
-                        api.ask(projectId, open)
+                        api.ask(projectId, open, aiModels.selection.requested)
                         conversation = api.conversation(projectId)
+                    } catch (error: WebApiError.ModelUnavailable) {
+                        // Never answered by another model without a word: the message says so, and the
+                        // next try uses Embel's default.
+                        aiModels.drop(api)
+                        throw error
                     } finally {
                         sending = false
                     }
@@ -333,11 +340,12 @@ class BrandConversationModel private constructor(
 
     companion object {
         /** A brand started from the person's first message. */
-        fun started(prompt: String, attachments: List<AttachedPicture>, api: EmbelWebApi?, scope: CoroutineScope) =
-            BrandConversationModel(prompt, null, "New brand", attachments, api, scope, askWhenLoaded = true)
+        fun started(
+            prompt: String, attachments: List<AttachedPicture>, api: EmbelWebApi?, aiModels: AiModelChoice, scope: CoroutineScope,
+        ) = BrandConversationModel(prompt, null, "New brand", attachments, api, aiModels, scope, askWhenLoaded = true)
 
         /** An existing brand, opened from a list. */
-        fun existing(projectId: String, title: String, api: EmbelWebApi?, scope: CoroutineScope) =
-            BrandConversationModel(null, projectId, title, emptyList(), api, scope, askWhenLoaded = false)
+        fun existing(projectId: String, title: String, api: EmbelWebApi?, aiModels: AiModelChoice, scope: CoroutineScope) =
+            BrandConversationModel(null, projectId, title, emptyList(), api, aiModels, scope, askWhenLoaded = false)
     }
 }

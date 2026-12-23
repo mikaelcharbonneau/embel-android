@@ -70,6 +70,7 @@ import com.embel.android.data.JourneyStep
 import com.embel.android.data.OpenTurn
 import com.embel.android.data.StepLabel
 import com.embel.android.data.Turn
+import com.embel.android.ui.Embel
 import com.embel.android.ui.components.AttachmentChips
 import com.embel.android.ui.components.ButtonVariant
 import com.embel.android.ui.components.EmbelButton
@@ -110,6 +111,7 @@ fun ConversationScreen(
     // One tap as Embel's reply lands, with its first words; a firmer one when Embel could not
     // finish or something the person asked for could not be done (the message is by the reply box).
     val haptics = rememberHaptics()
+    LaunchedEffect(model) { model.aiModels.load(Embel.backend?.webApi) }
     LaunchedEffect(model) {
         launch { snapshotFlow { model.arrived.size }.drop(1).collect { haptics.play(Haptic.Arrived) } }
         launch { snapshotFlow { model.failures }.drop(1).collect { haptics.play(Haptic.Failure) } }
@@ -343,6 +345,7 @@ private fun AnswerBar(model: BrandConversationModel, conversation: BrandConversa
                     enabled = !model.working,
                     onAttach = ::choosePictures,
                     attachEnabled = AttachmentLimits.room(attached) > 0,
+                    models = model.aiModels,
                 ) {
                     ChoicesToSend(model, conversation)
                     AttachmentChips(attached, enabled = !model.working) { picture -> attached.removeAll { it.id == picture.id } }
