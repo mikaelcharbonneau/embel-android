@@ -55,6 +55,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.embel.android.ui.conversation.AiModelChoice
+import com.embel.android.ui.conversation.AiModelMenu
 import com.embel.android.ui.theme.EmbelShapes
 import com.embel.android.ui.theme.Palette
 import com.embel.android.ui.theme.Size
@@ -193,6 +195,7 @@ fun EmbelField(
 /**
  * The prompt box: a growing text field with its Send button, on one bordered surface. Anything
  * placed in [above] (choices to send, attached pictures) sits on the same surface, over the field.
+ * Where the person can choose an AI model, the buttons get a row of their own under the field.
  */
 @Composable
 fun EmbelComposer(
@@ -207,11 +210,14 @@ fun EmbelComposer(
     /** Shows the "Add from your Library" button before the field when set. */
     onAttach: (() -> Unit)? = null,
     attachEnabled: Boolean = true,
+    /** Offers the AI model that answers, once the server lists more than Embel's default. */
+    models: AiModelChoice? = null,
     above: @Composable ColumnScope.() -> Unit = {},
 ) {
     val trimmed = text.trim()
     val canSend = enabled && trimmed.isNotEmpty() && trimmed.length <= 12_000
-    val haptics = rememberHaptics()
+    // The buttons sit under the field instead of beside it.
+    val stacked = models?.selection?.hasChoice == true
     Column(
         modifier
             .fillMaxWidth()
@@ -219,18 +225,16 @@ fun EmbelComposer(
             .border(Size.border, Palette.borderControl, EmbelShapes.card),
     ) {
         above()
+        // The field keeps its place in both layouts, so it keeps the keyboard when the model list
+        // arrives while someone is typing.
         Row(
             verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.padding(start = if (onAttach == null) Space.s4 else Space.s1, end = Space.s1),
+            modifier = Modifier.padding(
+                start = if (stacked || onAttach == null) Space.s4 else Space.s1,
+                end = if (stacked) Space.s4 else Space.s1,
+            ),
         ) {
-            if (onAttach != null) {
-                IconAction(
-                    icon = Icons.Outlined.Image,
-                    description = "Add from your Library",
-                    enabled = enabled && attachEnabled,
-                    onClick = onAttach,
-                )
-            }
+            if (!stacked && onAttach != null) AttachButton(enabled && attachEnabled, onAttach)
             Box(Modifier.weight(1f).padding(vertical = Space.s3)) {
                 if (text.isEmpty()) Text(placeholder, style = Type.body, color = Palette.textDisabled)
                 BasicTextField(
@@ -242,28 +246,45 @@ fun EmbelComposer(
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(Size.control)
-                    .clickable(enabled = canSend, role = Role.Button) {
-                        haptics.play(Haptic.Send)
-                        onSend()
-                    }
-                    .semantics { contentDescription = "Send" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier.size(36.dp).background(if (canSend) Palette.accent else Palette.bgSunken, EmbelShapes.control),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.ArrowUpward,
-                        contentDescription = null,
-                        tint = if (canSend) Palette.onAccent else Palette.textMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+            if (!stacked) SendButton(canSend, onSend)
+        }
+        if (stacked && models != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = Space.s1)) {
+                if (onAttach != null) AttachButton(enabled && attachEnabled, onAttach)
+                Box(Modifier.weight(1f)) { AiModelMenu(models) }
+                SendButton(canSend, onSend)
             }
+        }
+    }
+}
+
+@Composable
+private fun AttachButton(enabled: Boolean, onClick: () -> Unit) =
+    IconAction(icon = Icons.Outlined.Image, description = "Add from your Library", enabled = enabled, onClick = onClick)
+
+@Composable
+private fun SendButton(enabled: Boolean, onSend: () -> Unit) {
+    val haptics = rememberHaptics()
+    Box(
+        modifier = Modifier
+            .size(Size.control)
+            .clickable(enabled = enabled, role = Role.Button) {
+                haptics.play(Haptic.Send)
+                onSend()
+            }
+            .semantics { contentDescription = "Send" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(36.dp).background(if (enabled) Palette.accent else Palette.bgSunken, EmbelShapes.control),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.ArrowUpward,
+                contentDescription = null,
+                tint = if (enabled) Palette.onAccent else Palette.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

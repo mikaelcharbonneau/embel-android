@@ -101,15 +101,15 @@ class EmbelWebApi(
 
     /**
      * Asks Embel for the open turn, as the website's project page does. The server gives the key,
-     * so a repeated tap, a retry or the website asking for the same step all reuse one run.
+     * so a repeated tap, a retry or the website asking for the same step all reuse one run. [model]
+     * is the AI model the person picked, or null for Embel's default.
      */
-    suspend fun ask(projectId: String, turn: OpenTurn) {
-        send(HttpMethod.Post, "/api/projects/$projectId/generations", buildJsonObject {
-            put("kind", turn.kind)
-            put("idempotencyKey", turn.idempotencyKey)
-            putJsonObject("input") { put("expectedRevision", turn.inputRevision) }
-        })
+    suspend fun ask(projectId: String, turn: OpenTurn, model: String?) {
+        send(HttpMethod.Post, "/api/projects/$projectId/generations", turn.request(model))
     }
+
+    /** The AI models the person can pick for the brand conversation, Embel's default first. */
+    suspend fun aiModels(): List<AiModelOption> = decode<AiModelsAnswer>(send(HttpMethod.Get, "/api/models")).models
 
     private fun conversationFrom(answer: JsonElement): BrandConversation {
         val conversation = answer.obj()["conversation"] ?: throw WebApiError.UnexpectedAnswer
@@ -683,6 +683,8 @@ sealed class WebApiError(val text: String) : Exception(text) {
     data object Unavailable : WebApiError("AI is unavailable right now. Your brand is saved; try again in a few minutes.")
     data object TooManyRequests : WebApiError("Too many requests at once. Wait a minute, then try again.")
     data object DailyLimit : WebApiError("You’ve reached today’s limit for this step. Your brand is saved; try again tomorrow.")
+    /** The AI model asked for is switched off. No credits were used. */
+    data object ModelUnavailable : WebApiError("That AI model isn’t available right now, so Embel is back on its default. No credits were used. Your conversation is saved. Try again.")
     data class Refused(val code: String?) : WebApiError("Embel couldn’t accept this request. Your brand is saved; try again.")
     data object Offline : WebApiError("Embel can’t be reached. Check your connection and try again.")
     data object UnexpectedAnswer : WebApiError("Embel sent an answer this app doesn’t understand yet. Update the app, or try again.")
@@ -695,7 +697,11 @@ sealed class WebApiError(val text: String) : Exception(text) {
             401 -> SignedOut
             402 -> OutOfCredits
             // Conflicts that say what to do (a style's, a workspace's) keep their code; the rest mean busy.
-            409 -> if (code != null && (code in namedConflicts || code.startsWith("style_"))) Refused(code) else Busy
+            409 -> when {
+                code == "model_unavailable" -> ModelUnavailable
+                code != null && (code in namedConflicts || code.startsWith("style_")) -> Refused(code)
+                else -> Busy
+            }
             429 -> if (code == "daily_limit") DailyLimit else TooManyRequests
             503 -> Unavailable
             else -> Refused(code)
@@ -756,6 +762,7 @@ private fun LibraryCursor.toJson(): String = buildJsonObject {
 }.toString()
 
 
+@Serializable private data class AiModelsAnswer(val models: List<AiModelOption>)
 @Serializable private data class StylesAnswer(val styles: List<CustomStyleSummary>)
 @Serializable private data class ProfileAnswer(val profile: AccountProfile)
 @Serializable private data class CandidatesAnswer(val members: List<TransferCandidate>)
